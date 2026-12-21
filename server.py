@@ -1,0 +1,772 @@
+import hashlib, secrets, sqlite3, json, os, time, math, re
+from contextvars import ContextVar
+from contextlib import asynccontextmanager, contextmanager
+from typing import Literal
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel, Field
+from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
+
+
+def load(name):
+    with open("data/" + name + ".json", encoding="utf8") as f:
+        return {x["id"]: x for x in json.load(f)}
+
+
+restaurants, dishes = load("restaurants"), load("dishes")
+for r in restaurants.values():
+    r.pop("description")
+cities = sorted({r["city"] for r in restaurants.values()})
+db = sqlite3.connect(
+    os.getenv("GENIE_DB", "genie.db"), isolation_level=None, check_same_thread=False
+)
+db.executescript("""
+CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, salt BLOB, pw BLOB, state TEXT);
+CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY, uid INTEGER, expires REAL);
+""")
+uid = ContextVar("user")
+mcp = FastMCP(
+    "Twiggy",
+    stateless_http=True,
+    json_response=True,
+    streamable_http_path="/",
+    transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+)
+remote = mcp.streamable_http_app()
+
+
+@asynccontextmanager
+async def lifespan(app):
+    async with mcp.session_manager.run():
+        yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+class Profile(BaseModel):
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"] = "veg"
+    allergens: list[str] = []
+    city: str = "Bengaluru"
+    budget: int = Field(500, gt=0)
+    address: str = ""
+    lat: float | None = Field(None, ge=-90, le=90)
+    lng: float | None = Field(None, ge=-180, le=180)
+
+
+class Login(BaseModel):
+    email: str = Field(min_length=3, max_length=150)
+    password: str = Field(min_length=8, max_length=200)
+
+
+class Signup(Login, Profile):
+    pass
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def session(user):
+    token = secrets.token_urlsafe(32)
+    db.execute(
+        "INSERT INTO sessions VALUES(?,?,?)", (digest(token), user, time.time() + 86400)
+    )
+    return {"token": token}
+
+
+def create(p, email=None, salt=None, pw=None):
+    profile = Profile.model_validate(p.model_dump()).model_dump()
+    if p.city not in cities:
+        raise HTTPException(422, "Unsupported city")
+    state = dict(profile=profile, cart={}, orders=[], preview=None)
+    try:
+        user = db.execute(
+            "INSERT INTO users(email,salt,pw,state) VALUES(?,?,?,?)",
+            (email, salt, pw, json.dumps(state)),
+        ).lastrowid
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, "Email already registered")
+    return session(user)
+
+
+@app.post("/api/eval/token")
+async def test_token(p: Profile):
+    return create(p)
+
+
+def password(p, salt):
+    return hashlib.scrypt(p.encode(), salt=salt, n=16384, r=8, p=1)
+
+
+@app.post("/api/signup")
+async def signup(p: Signup):
+    salt = os.urandom(16)
+    return create(p, p.email.strip().lower(), salt, password(p.password, salt))
+
+
+@app.post("/api/login")
+async def login(p: Login):
+    row = db.execute(
+        "SELECT id,salt,pw FROM users WHERE email=?", (p.email.strip().lower(),)
+    ).fetchone()
+    if not row or not secrets.compare_digest(row[2], password(p.password, row[1])):
+        raise HTTPException(401, "Invalid login")
+    return session(row[0])
+
+
+@app.get("/")
+async def home():
+    return FileResponse("index.html")
+
+
+from fastapi.responses import JSONResponse
+
+
+@app.middleware("http")
+async def auth(req: Request, next_call):
+    if req.url.path.startswith(("/mcp", "/api/")) and req.url.path not in (
+        "/api/eval/token",
+        "/api/signup",
+        "/api/login",
+    ):
+        header = req.headers.get("authorization", "")
+        row = db.execute(
+            "SELECT uid FROM sessions WHERE key=? AND expires>?",
+            (digest(header[7:]), time.time()),
+        ).fetchone()
+        if header[:7].lower() != "bearer " or not row:
+            return JSONResponse({"detail": "Sign in again"}, 401)
+        uid.set(row[0])
+    if req.url.path == "/mcp":
+        req.scope["path"] = "/mcp/"
+    return await next_call(req)
+
+
+@contextmanager
+def state():
+    # All operations within this transaction are synchronous on the event loop.
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        s = json.loads(
+            db.execute("SELECT state FROM users WHERE id=?", (uid.get(),)).fetchone()[0]
+        )
+        yield s
+        db.execute("UPDATE users SET state=? WHERE id=?", (json.dumps(s), uid.get()))
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+
+
+def norm(a):
+    a = a.lower().strip().replace(" ", "_").rstrip("s")
+    return {
+        "milk": "dairy",
+        "nut": "tree_nut",
+        "groundnut": "peanut",
+        "wheat": "gluten",
+        "soya": "soy",
+    }.get(a, a)
+
+
+def safe(d, p):
+    diet = p["diet"]
+    blocked = {norm(a) for a in p["allergens"]}
+    if "tree_nut" in blocked:
+        blocked.add("peanut")
+    return (
+        (
+            diet == "nonveg"
+            or d["veg_type"] == "veg"
+            or (diet == "eggetarian" and d["veg_type"] == "egg")
+        )
+        and (diet != "jain" or d["jain_friendly"])
+        and not blocked.intersection(map(norm, d["allergens"]))
+    )
+
+
+def eta(d, p):
+    r = restaurants[d["restaurant_id"]]
+    group = [x for x in restaurants.values() if x["city"] == p["city"]]
+
+    def coord(k):
+        return p[k] if p[k] != None else sum(x[k] for x in group) / len(group)
+
+    a, b = map(math.radians, [r["lat"], coord("lat")])
+    h = (
+        math.sin((a - b) / 2) ** 2
+        + math.cos(a)
+        * math.cos(b)
+        * math.sin(math.radians(r["lng"] - coord("lng")) / 2) ** 2
+    )
+    return d["prep_minutes"] + math.ceil(3 * 12742 * math.asin(math.sqrt(min(1, h))))
+
+
+def check(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def item(d, p):
+    r = restaurants[d["restaurant_id"]]
+    check(r["city"] == p["city"] and r["is_open"], "Restaurant unavailable")
+    check(safe(d, p), "Diet or allergen conflict")
+    return dict(d, restaurant=r["name"], eta=eta(d, p))
+
+
+def cart(s):
+    items = [
+        dict(item(dishes[k], s["profile"]), quantity=q) for k, q in s["cart"].items()
+    ]
+    return dict(
+        items=items,
+        total=sum(x["quantity"] * x["price"] for x in items),
+        eta=max([x["eta"] for x in items] or [0]),
+    )
+
+
+class Dish(BaseModel):
+    id: str
+    restaurant_id: str
+    restaurant: str
+    name: str
+    veg_type: str
+    jain_friendly: bool
+    spice_level: int
+    allergens: list[str]
+    price: int
+    prep_minutes: int
+    rating: float
+    eta: int
+
+
+class Line(Dish):
+    quantity: int
+
+
+class Restaurant(BaseModel):
+    id: str
+    name: str
+    city: str
+    cuisine: str
+    rating: float
+    is_open: bool
+    lat: float
+    lng: float
+    open_hours: str
+    price_band: int
+    matches: list[Dish]
+
+
+class Search(BaseModel):
+    restaurants: list[Restaurant]
+
+
+class Menu(BaseModel):
+    dishes: list[Dish]
+
+
+class Cart(BaseModel):
+    items: list[Line]
+    total: int
+    eta: int
+
+
+class Preview(Cart):
+    confirmation_id: str
+    over_budget: bool
+    extra_confirmation: bool
+
+
+class Order(Cart):
+    order_id: str
+    status: str
+    created: float
+
+
+class Placement(Cart):
+    second_confirmation_required: bool = False
+    order_id: str | None = None
+    status: str | None = None
+    created: float | None = None
+
+
+@mcp.tool()
+async def search_restaurants(
+    cuisine: str = "",
+    veg: bool = False,
+    max_price: int = 100000,
+    min_rating: float = 0,
+    max_eta: int = 999,
+    city: str = "",
+    query: str = "",
+    min_spice: int = 1,
+    exclude: list[str] | None = None,
+    jain: bool = False,
+) -> Search:
+    """Open local restaurants with matching safe dishes. Query searches dish or restaurant words. ETA in minutes."""
+    with state() as s:
+        p = s["profile"]
+        out = {}
+        for d in dishes.values():
+            r = restaurants[d["restaurant_id"]]
+            if (
+                not r["is_open"]
+                or r["city"] != p["city"]
+                or (city and city.lower() != r["city"].lower())
+            ):
+                continue
+            if cuisine.lower() not in r["cuisine"].lower() or r["rating"] < min_rating:
+                continue
+            if (
+                not safe(d, p)
+                or (veg and d["veg_type"] != "veg")
+                or (jain and not d["jain_friendly"])
+            ):
+                continue
+            if (
+                set(exclude or []) & set(d["allergens"])
+                or d["price"] > max_price
+                or d["spice_level"] < min_spice
+            ):
+                continue
+            if not all(
+                w in (d["name"] + " " + r["name"]).lower()
+                for w in query.lower().split()
+            ):
+                continue
+            x = item(d, p)
+            if x["eta"] <= max_eta:
+                out.setdefault(r["id"], dict(r, matches=[]))["matches"].append(x)
+        return {"restaurants": list(out.values())}
+
+
+@mcp.tool()
+async def get_menu(restaurant_id: str) -> Menu:
+    """List available dishes compatible with this user's profile."""
+    with state() as s:
+        p = s["profile"]
+        return {
+            "dishes": [
+                item(d, p)
+                for d in dishes.values()
+                if d["restaurant_id"] == restaurant_id and safe(d, p)
+            ]
+        }
+
+
+@mcp.tool()
+async def add_to_cart(
+    dish_id: str, quantity: int = 1, mode: Literal["add", "set", "replace"] = "add"
+) -> Cart:
+    """Add, set quantity (zero removes), or replace the entire cart."""
+    with state() as s:
+        check(dish_id in dishes and 0 <= quantity <= 99, "Invalid item or quantity")
+        c = {} if mode == "replace" else s["cart"]
+        n = quantity + (c.get(dish_id, 0) if mode == "add" else 0)
+        check(n <= 99, "Maximum 99")
+        if n:
+            c[dish_id] = n
+        else:
+            c.pop(dish_id, None)
+        check(
+            len({dishes[k]["restaurant_id"] for k in c}) <= 1,
+            "Choose one restaurant per order",
+        )
+        s.update(cart=c, preview=None)
+        return cart(s)
+
+
+@mcp.tool()
+async def view_cart() -> Cart:
+    """Current user cart and total in INR."""
+    with state() as s:
+        return cart(s)
+
+
+@mcp.tool()
+async def preview_order() -> Preview:
+    """Present summary to user and request explicit confirmation. Valid for five minutes."""
+    with state() as s:
+        c = cart(s)
+        check(c["items"], "Empty cart")
+        s["preview"] = dict(
+            id=secrets.token_urlsafe(24), expires=time.time() + 300, cart=c, again=False
+        )
+        return dict(
+            c,
+            confirmation_id=s["preview"]["id"],
+            over_budget=c["total"] > s["profile"]["budget"],
+            extra_confirmation=c["total"] > 2000,
+        )
+
+
+stages = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
+
+
+def status(o):
+    return dict(
+        o,
+        status="CANCELLED"
+        if o.get("cancelled")
+        else stages[min(4, int((time.time() - o["created"]) / 30))],
+    )
+
+
+@mcp.tool()
+async def place_order(
+    confirmation_id: str, approve_budget: bool = False, confirm_again: bool = False
+) -> Placement:
+    """Only after yes. Explicit budget approval required over budget. Ask again if second confirmation requested."""
+    with state() as s:
+        v = s["preview"]
+        check(
+            v
+            and v["id"] == confirmation_id
+            and v["expires"] > time.time()
+            and v["cart"] == cart(s),
+            "Invalid or expired preview",
+        )
+        total = v["cart"]["total"]
+        check(
+            total <= s["profile"]["budget"] or approve_budget,
+            "Approve budget increase first",
+        )
+        if total > 2000 and not (v["again"] and confirm_again):
+            v["again"] = True
+            return dict(v["cart"], second_confirmation_required=True)
+        o = dict(v["cart"], order_id=secrets.token_hex(6), created=time.time())
+        s["orders"].append(o)
+        s.update(cart={}, preview=None)
+        return status(o)
+
+
+def find(s, key):
+    result = next(
+        (o for o in reversed(s["orders"]) if not key or o["order_id"] == key), None
+    )
+    check(result, "Order not found")
+    return result
+
+
+@mcp.tool()
+async def track_order(order_id: str = "") -> Order:
+    """Track an order, default latest."""
+    with state() as s:
+        return status(find(s, order_id))
+
+
+@mcp.tool()
+async def cancel_order(order_id: str) -> Order:
+    """Cancel before dispatch."""
+    with state() as s:
+        o = find(s, order_id)
+        check(status(o)["status"] in stages[:3], "Cannot cancel now")
+        o["cancelled"] = True
+        return status(o)
+
+
+app.mount("/mcp", remote)
+
+
+from mcp.server.fastmcp.exceptions import ToolError
+import httpx
+
+
+@app.get("/api/me")
+async def me():
+    with state() as s:
+        return dict(
+            profile=s["profile"],
+            cart=cart(s),
+            order=status(s["orders"][-1]) if s["orders"] else None,
+        )
+
+
+@app.post("/api/tools/{name}")
+async def commerce(name: str, args: dict):
+    try:
+        return (await mcp.call_tool(name, args))[1]
+    except ToolError as e:
+        raise HTTPException(400, str(e))
+
+
+async def plan(t):
+    # Optional model only sees user text and a read-only search schema.
+    if os.getenv("LLM_KEY"):
+        tool = next(x for x in await mcp.list_tools() if x.name == "search_restaurants")
+        async with httpx.AsyncClient(timeout=15) as client:
+            res = await client.post(
+                os.getenv("LLM_URL", "https://api.openai.com/v1/chat/completions"),
+                headers={"Authorization": "Bearer " + os.environ["LLM_KEY"]},
+                json=dict(
+                    model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
+                    messages=[
+                        dict(
+                            role="system",
+                            content="Translate to a search. Query only dish name keywords. Omit absent filters.",
+                        ),
+                        dict(role="user", content=t),
+                    ],
+                    tools=[
+                        dict(
+                            type="function",
+                            function=dict(name=tool.name, parameters=tool.inputSchema),
+                        )
+                    ],
+                    tool_choice="required",
+                ),
+            )
+            res.raise_for_status()
+            return json.loads(
+                res.json()["choices"][0]["message"]["tool_calls"][0]["function"][
+                    "arguments"
+                ]
+            )
+    return {}
+
+
+def number(pattern, t, default):
+    m = re.search(pattern, t)
+    return int(m[1]) if m else default
+
+
+async def respond(t, call):
+    t = t.strip().lower().rstrip("!.")
+    with state() as s:
+        p = s["profile"]
+        v = s["preview"]
+        old = list(s["cart"])
+        last = s["orders"][-1] if s["orders"] else None
+        if t not in (
+            "yes",
+            "yes, place it",
+            "place it",
+            "confirm",
+            "haan",
+            "yes again",
+        ):
+            s["preview"] = None
+    if t in ("yes", "yes, place it", "place it", "confirm", "haan", "yes again"):
+        if not v:
+            return "What would you like to review before ordering?"
+        result = await call(
+            "place_order",
+            confirmation_id=v["id"],
+            approve_budget=True,
+            confirm_again=v["again"],
+        )
+        if result.get("second_confirmation_required"):
+            return (
+                f"₹{v['cart']['total']} exceeds ₹2,000. Confirm a second time with yes?"
+            )
+        return "Placed order " + result["order_id"] + ". Track it here."
+    if t in ("no", "stop", "no thanks"):
+        return "Order paused. Your cart is unchanged."
+    if t.startswith(("track", "where", "cancel order", "cancel my order")):
+        if not last:
+            return "No orders yet."
+        result = await call(
+            "cancel_order" if t.startswith("cancel") else "track_order",
+            order_id=last["order_id"],
+        )
+        return result["order_id"] + " · " + result["status"]
+    if t in ("review", "checkout", "view cart", "show cart", "order now"):
+        if not old:
+            return "Your cart is empty. What would you like?"
+    elif t.startswith(("make it", "remove", "delete", "change quantity")):
+        if not old:
+            return "Which dish would you like to change?"
+        key = next(
+            (i for i in old if i.lower() in t or dishes[i]["name"].lower() in t), None
+        )
+        if not key and len(old) > 1:
+            return "Which item should I change?"
+        q = (
+            0
+            if t.startswith(("remove", "delete"))
+            else number(
+                r"(\d+)",
+                t,
+                2 if "two" in t else 1 if "one" in t else 3 if "three" in t else -1,
+            )
+        )
+        if q < 0:
+            return "How many portions?"
+        c = await call("add_to_cart", dish_id=key or old[0], quantity=q, mode="set")
+        if not c["items"]:
+            return "Your cart is empty."
+    elif "usual" in t and last:
+        if old:
+            return "Please clear the current cart before reordering."
+        for x in last["items"]:
+            await call("add_to_cart", dish_id=x["id"], quantity=x["quantity"])
+    else:
+        swap = "swap" in t or "less spicy" in t or "replace" in t
+        if swap and len(old) != 1:
+            return "Which single dish should I swap?"
+        q = number(r"^(?:order |add |get )?(\d+)\s+", t, 2 if "for two" in t else 1)
+        if "house" in t:
+            q = 1
+        if not 1 <= q <= 99:
+            q = 1
+        limit = number(
+            r"(?:under|below|within|budget|upto|₹)\s*₹?(\d+)",
+            t,
+            p["budget"] if q == 1 else 100000,
+        )
+        query = " ".join(
+            w
+            for w in "egg fried rice chicken paneer biryani prawn curry dosa idli salad noodles pizza burger thali chaat brownie mutton paratha dal chole".split()
+            if re.search(r"\b" + w + r"s?\b", t)
+        )
+        named = next(
+            (
+                r["name"]
+                for r in restaurants.values()
+                if re.search(r"\b" + re.escape(r["name"].lower()) + r"\b", t)
+            ),
+            None,
+        )
+        if not named and re.search(r"\bfrom .+?\d+", t):
+            return "I cannot find that restaurant. Try another one?"
+        cuisine = next(
+            (
+                c
+                for c in sorted({r["cuisine"] for r in restaurants.values()})
+                if c.lower().rstrip("s") in t and c != "Biryani"
+            ),
+            "",
+        )
+        if "light" in t:
+            cuisine = "Healthy"
+        if swap:
+            query = ""
+        if t in ("something nice", "something", "food", "hungry"):
+            return "Which cuisine would you like?"
+        if not (
+            query
+            or named
+            or cuisine
+            or swap
+            or any(
+                x in t
+                for x in (
+                    "veg",
+                    "jain",
+                    "spicy",
+                    "teekha",
+                    "lunch",
+                    "dinner",
+                    "recommend",
+                    "breakfast",
+                    "surprise",
+                    "under",
+                )
+            )
+            or os.getenv("LLM_KEY")
+        ):
+            return "What dish or cuisine are you in the mood for?"
+        try:
+            args = await plan(t)
+        except (httpx.HTTPError, KeyError, ValueError, TypeError, IndexError):
+            args = {}
+        args.update(
+            max_price=min(args.get("max_price") or 100000, limit // q),
+            max_eta=number(r"(\d+)\s*min", t, args.get("max_eta") or 999),
+            min_spice=4 if ("spicy" in t or "teekha" in t) and not swap else 1,
+            veg=bool(re.search(r"\bveg(?:etarian)?\b", t)) or args.get("veg", False),
+            jain="jain" in t or args.get("jain", False),
+            exclude=list(args.get("exclude") or [])
+            + [
+                a
+                for a in (
+                    "peanut",
+                    "dairy",
+                    "soy",
+                    "gluten",
+                    "tree_nut",
+                    "shellfish",
+                    "egg",
+                )
+                if re.search(
+                    r"(?:without |no |allergic to )" + a + "|" + a + r"[- ]free", t
+                )
+            ],
+        )
+        args["query"] = named or query or ("" if swap else args.get("query", ""))
+        if cuisine:
+            args["cuisine"] = cuisine
+        matches = (await call("search_restaurants", **args))["restaurants"]
+        options = [
+            x
+            for r in matches
+            for x in r["matches"]
+            if (not old or swap or r["id"] == dishes[old[0]]["restaurant_id"])
+            and (not swap or x["spice_level"] < dishes[old[0]]["spice_level"])
+        ]
+        if not options:
+            return "No matching dish meets your restrictions and availability. Would you like a different dish?"
+        x = max(options, key=lambda d: (d["rating"], -d["eta"], -d["price"]))
+        await call(
+            "add_to_cart",
+            dish_id=x["id"],
+            quantity=q,
+            mode="replace" if swap else "add",
+        )
+    result = await call("preview_order")
+    lines = ", ".join(f"{i['quantity']} × {i['name']}" for i in result["items"])
+    note = (
+        f" Above your ₹{p['budget']} budget. Yes approves this increase."
+        if result["over_budget"]
+        else ""
+    )
+    if result["extra_confirmation"]:
+        note += " Above ₹2,000 so I will ask twice."
+    return f"{lines} from {result['items'][0]['restaurant']} · ₹{result['total']} · {result['eta']} min.{note} Place this order? Reply yes or no."
+
+
+import asyncio
+
+
+class Message(BaseModel):
+    text: str = Field(min_length=1, max_length=800)
+
+
+@app.post("/api/chat")
+async def chat(msg: Message):
+    queue = asyncio.Queue()
+
+    async def call(name, **args):
+        await queue.put(dict(tool=name))
+        return (await mcp.call_tool(name, args))[1]
+
+    async def run():
+        try:
+            reply = await respond(msg.text, call)
+        except ToolError as e:
+            reply = str(e)
+        except Exception:
+            import traceback
+
+            traceback.print_exc()
+            reply = "Could not process request. Please check your cart."
+        for word in reply.split(" "):
+            await queue.put(dict(delta=word + " "))
+            await asyncio.sleep(0)
+        await queue.put(dict(reply=reply))
+
+    async def stream():
+        task = asyncio.create_task(run())
+        try:
+            while True:
+                event = await queue.get()
+                yield json.dumps(event) + "\n"
+                if "reply" in event:
+                    break
+        finally:
+            task.cancel()
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson")
