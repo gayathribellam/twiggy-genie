@@ -5,8 +5,8 @@ import logging
 import os
 import re
 import secrets
-import sqlite3
 import time
+from collections import deque
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -22,14 +22,10 @@ from pydantic import BaseModel, Field
 
 import planner
 from catalogue import cart, check, cities, dishes, item, norm, restaurants, safe
+from storage import Database, IntegrityErrors
 
-db = sqlite3.connect(
-    os.getenv("GENIE_DB", "genie.db"), isolation_level=None, check_same_thread=False
-)
-db.executescript("""
-CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, salt BLOB, pw BLOB, state TEXT);
-CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY, uid INTEGER, expires REAL);
-""")
+db = Database()
+host = os.getenv("RENDER_EXTERNAL_HOSTNAME")
 uid = ContextVar("user")
 session_key = ContextVar("session_key")
 mcp = FastMCP(
@@ -40,6 +36,7 @@ mcp = FastMCP(
     transport_security=TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
         allowed_hosts=[
+            *([host, host + ":443"] if host else []),
             "localhost",
             "localhost:*",
             "127.0.0.1",
@@ -48,6 +45,7 @@ mcp = FastMCP(
             *[x.strip() for x in os.getenv("MCP_HOSTS", "").split(",") if x.strip()],
         ],
         allowed_origins=[
+            *(["https://" + host] if host else []),
             "http://localhost:*",
             "http://127.0.0.1:*",
             *[x.strip() for x in os.getenv("MCP_ORIGINS", "").split(",") if x.strip()],
@@ -108,10 +106,10 @@ def create(p, email=None, salt=None, pw=None):
     state = {"profile": profile, "cart": {}, "orders": [], "preview": None}
     try:
         user = db.execute(
-            "INSERT INTO users(email,salt,pw,state) VALUES(?,?,?,?)",
+            "INSERT INTO users(email,salt,pw,state) VALUES(?,?,?,?) RETURNING id",
             (email, salt, pw, json.dumps(state)),
-        ).lastrowid
-    except sqlite3.IntegrityError:
+        ).fetchone()[0]
+    except IntegrityErrors:
         raise HTTPException(409, "Email already registered")
     return session(user)
 
@@ -152,8 +150,38 @@ async def home():
     return FileResponse(Path(__file__).with_name("index.html"))
 
 
+@app.api_route("/healthz", methods=["GET", "HEAD"])
+async def health():
+    db.execute("SELECT 1").fetchone()
+    return {
+        "status": "ok",
+        "planner": "gemini" if planner.enabled() else "offline",
+        "storage": "postgres" if db.url else "sqlite",
+        "revision": os.getenv("RENDER_GIT_COMMIT", "local")[:12],
+    }
+
+
+# Shared per-process limits for the single free web service.
+limits = {
+    path: deque()
+    for path in ("/api/signup", "/api/login", "/api/eval/token", "/api/chat")
+}
+
+
 @app.middleware("http")
 async def auth(req: Request, next_call):
+    if host and req.method == "POST" and req.url.path in limits:
+        recent = limits[req.url.path]
+        now = time.monotonic()
+        while recent and recent[0] <= now - 60:
+            recent.popleft()
+        if len(recent) >= 120:
+            return JSONResponse(
+                {"detail": "Try again in one minute"},
+                429,
+                headers={"Retry-After": "60"},
+            )
+        recent.append(now)
     if req.url.path.startswith(("/mcp", "/api/")) and req.url.path not in (
         "/api/eval/token",
         "/api/signup",
@@ -176,17 +204,10 @@ async def auth(req: Request, next_call):
 @contextmanager
 def state():
     # All operations within this transaction are synchronous on the event loop.
-    db.execute("BEGIN IMMEDIATE")
-    try:
-        s = json.loads(
-            db.execute("SELECT state FROM users WHERE id=?", (uid.get(),)).fetchone()[0]
-        )
+    with db.transaction():
+        s = json.loads(db.locked_state(uid.get()))
         yield s
         db.execute("UPDATE users SET state=? WHERE id=?", (json.dumps(s), uid.get()))
-        db.commit()
-    except BaseException:
-        db.rollback()
-        raise
 
 
 class Dish(BaseModel):

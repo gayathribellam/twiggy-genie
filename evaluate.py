@@ -17,13 +17,26 @@ parser.add_argument(
     action="store_true",
     help="Reuse successful Gemini responses to identical model inputs within this run",
 )
+parser.add_argument("--base-url", help="Test a deployed HTTPS origin or localhost")
 options = parser.parse_args()
+if options.base_url:
+    from urllib.parse import urlsplit
+
+    import httpx
+
+    url = urlsplit(options.base_url)
+    if url.scheme != "https" and not (
+        url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1", "::1")
+    ):
+        parser.error("Use HTTPS outside localhost")
+    if options.reuse_plans:
+        parser.error("Remote evaluations cannot reuse local plans")
 if options.reuse_plans and not options.live:
     parser.error("--reuse-plans requires --live")
 os.environ["GENIE_OFFLINE"] = "0" if options.live else "1"
 import planner
 
-if options.live and not planner.enabled():
+if options.live and not options.base_url and not planner.enabled():
     raise SystemExit(
         "Set GEMINI_API_KEY in the local .env file before running live evaluations."
     )
@@ -102,7 +115,17 @@ if options.reuse_plans:
     planner.plan = reuse
 
 rows = []
-with TestClient(app) as c:
+with (
+    httpx.Client(base_url=options.base_url, timeout=100)
+    if options.base_url
+    else TestClient(app)
+) as c:
+    if options.base_url:
+        status = c.get("/healthz").raise_for_status().json()
+        if (status["planner"] == "gemini") != options.live:
+            parser.error("Match --live to the remote planner setting")
+        print("Remote deployment", status)
+
     for case in read("intents"):
         if options.live and rows and not options.reuse_plans:
             time.sleep(options.delay)
@@ -264,7 +287,9 @@ with TestClient(app) as c:
             print("Stopped after provider error", model_events[-1]["status"])
             break
 output = (
-    "reused-results.json"
+    "remote-results.json"
+    if options.base_url
+    else "reused-results.json"
     if options.reuse_plans
     else "live-results.json"
     if options.live

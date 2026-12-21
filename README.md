@@ -77,7 +77,7 @@ Choose an available dish from search. Use mode set and quantity zero to remove i
 
 The integration test uses the official MCP ClientSession over an in-process HTTP transport. It checks the tool list, authentication, isolation, blocked dishes, stale confirmations, two-step approval, replay and cancellation.
 
-The suite has 28 tests, including offer selection, refusal, expiry, cross-user isolation, budget revision and swaps. Other checks cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
+The suite has 29 tests, including offer selection, refusal, expiry, cross-user isolation, budget revision and swaps. Other checks cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
 
 The local evaluation runs all 40 supplied requests through the chat HTTP endpoint with fresh profiles and simulated yes replies. It disables model calls. [Recorded results](results.json) cover the deterministic path only.
 
@@ -145,6 +145,21 @@ The bundled images are AI-generated examples shared across similar dishes. Lucid
 
 ## Deployment
 
-Build with `docker build -t twiggy .` and run with `docker run --rm -p 8000:8000 -v twiggy-state:/state twiggy`. The Dockerfile is provided for deployment and has not been built here. Use a single worker and a persistent /state volume. For remote MCP, set MCP_HOSTS to the exact public hostname (including port if present in the Host header) and MCP_ORIGINS to any required browser origins including scheme. Both accept comma-separated values. Localhost is enabled by default. Configure HTTPS, host and origin filtering, and rate limits at the reverse proxy before internet exposure, especially for the open evaluation token route. The app does not currently provide public hosting.
+[Deploy the Render Blueprint](https://dashboard.render.com/blueprint/new?repo=https://github.com/gayathribellam/twiggy-genie) from main. Check that both resources show Free. Supply GEMINI_API_KEY as a secret in Render. The Blueprint connects a private PostgreSQL database to the same web service that serves the UI, API, SSE and MCP. Never add a Render management key to the service. Use one worker.
+
+[Free plan limits](https://render.com/docs/free) include sleep after 15 idle minutes and database expiry after 30 days. Allow about a minute to wake the app before a demo. Ensure the database remains active through judging. Use synthetic profiles only. The evaluation token endpoint is intentionally public. The app caps each of signup, login, evaluation token creation and chat at 120 requests per minute across the Render process. Set provider quotas separately.
+
+Check the public origin after deployment. Replace HOST with the assigned hostname. The last command uses Gemini quota and places simulated orders in fresh test accounts.
+
+```powershell
+$base = "https://HOST"
+Invoke-RestMethod "$base/healthz"
+.venv\Scripts\python verify_mcp.py $base
+.venv\Scripts\python evaluate.py --base-url $base --live
+```
+
+Check for postgres, gemini and the expected Git revision in the health response. Remote results go to remote-results.json. Submit the origin as the web URL and append /mcp for the Streamable HTTP URL. The test token route is POST /api/eval/token at the same origin.
+
+For local Docker, build with `docker build -t twiggy .` and run with `docker run --rm -p 8000:8000 -v twiggy-state:/state twiggy`. SQLite uses /state unless DATABASE_URL selects PostgreSQL. Render's hostname is allowed automatically. For other hosts, configure HTTPS and set MCP_HOSTS to exact accepted hosts and MCP_ORIGINS to permitted browser origins including scheme, separated by commas. Configure rate limits on the reverse proxy.
 
 See [architecture and walkthrough](ARCHITECTURE.md) for design decisions and limitations.

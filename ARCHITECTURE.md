@@ -4,7 +4,7 @@ The browser sends chat turns to FastAPI. The agent calls FastMCP's in-process to
 
 ## State and trust
 
-The startup loader indexes the supplied JSON by original ID and discards restaurant descriptions before any ranking or model calls. Signup stores a salted scrypt password hash. A random bearer token maps to one user via a stored SHA-256 digest. SQLite stores profile, cart, preview and order history as one JSON document per user. A synchronous transaction protects each tool mutation. Multi-tool chat turns are not atomic. Use one process for this prototype.
+The startup loader indexes the supplied JSON by original ID and discards restaurant descriptions before any ranking or model calls. Signup stores a salted scrypt password hash. A random bearer token maps to one user via a stored SHA-256 digest. SQLite locally or PostgreSQL on Render stores profile, cart, preview and order history as one JSON document per user. A synchronous transaction protects each tool mutation. Multi-tool chat turns are not atomic. Use one process for this prototype.
 
 Only the server computes price and ETA. Travel time uses Haversine distance at an assumed 20 km/h. Without coordinates, the user's location defaults to the mean restaurant coordinates in their city. Typed addresses are stored but not geocoded. The slowest item determines cart ETA. Availability follows is_open. The simulator advances every 30 seconds when queried. The browser uses a fetch-based SSE connection while orders are active, with the bearer token in a request header. The server checks session validity and status every two seconds, sends changes and closes when all orders are terminal. The browser refreshes state and reconnects on interruptions.
 
@@ -22,7 +22,7 @@ The local vocabulary is finite. Multi-item swaps, arbitrary preferences and foll
 
 ## Why a single service?
 
-At 3,000 static dishes, exact price comparisons and set membership are easy to inspect. A vector search index would still require exact eligibility checks. Splitting orders, identity and MCP into independent services would add network failures to checkout and require coordinating state across services. This single-process design lets one developer trace a turn and test the real handlers locally. The cost is a shared failure domain. Synchronous catalogue scans and SQLite writes compete with other requests. If concurrent orders grow, first measure latency and move mutable state to normalized PostgreSQL tables. Split a service only when it needs independent scaling or ownership.
+At 3,000 static dishes, exact price comparisons and set membership are easy to inspect. A vector search index would still require exact eligibility checks. Splitting orders, identity and MCP into independent services would add network failures to checkout and require coordinating state across services. This single-process design lets one developer trace a turn and test the real handlers locally. The cost is a shared failure domain. Synchronous catalogue scans and database writes compete with other requests. If concurrent orders grow, first measure latency and move mutable state to normalized PostgreSQL tables. Split a service only when it needs independent scaling or ownership.
 
 ## Reading order
 
@@ -47,6 +47,8 @@ At 3,000 static dishes, exact price comparisons and set membership are easy to i
 | Dockerfile | Builds a single-worker image and puts mutable state under /state. |
 | .dockerignore | Limits which files enter the image build context. |
 | .gitignore | Keeps local database files, environment files and virtual environments out of version control. |
+| storage.py | Selects SQLite or PostgreSQL. A SQLite write lock or PostgreSQL row lock protects cart and confirmation updates. |
+| render.yaml | Defines a free Docker web service, private Postgres connection and health check. |
 | README.md | Setup, test token, MCP tool examples, metrics and deployment. |
 | ARCHITECTURE.md | This design rationale and walkthrough. |
 

@@ -2,7 +2,7 @@ FROM python:3.13-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd -m genie && mkdir /state && chown genie /state
-COPY planner.py catalogue.py server.py index.html ./
+COPY storage.py planner.py catalogue.py server.py index.html ./
 COPY data ./data
 COPY assets ./assets
 USER genie

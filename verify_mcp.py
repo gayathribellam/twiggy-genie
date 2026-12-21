@@ -21,7 +21,8 @@ async def verify(base):
         "diet": "veg",
         "allergens": ["peanut"],
     }
-    async with httpx.AsyncClient(timeout=30) as http:
+    async with httpx.AsyncClient(timeout=100) as http:
+        assert (await http.post(base + "/mcp")).status_code == 401
         response = await http.post(base + "/api/eval/token", json=profile)
         response.raise_for_status()
         http.headers["Authorization"] = "Bearer " + response.json()["token"]
@@ -79,7 +80,8 @@ async def verify(base):
                     "place_order", {"confirmation_id": preview["confirmation_id"]}
                 )
             ).isError
-        await http.post(base + "/api/logout")
+        (await http.post(base + "/api/logout")).raise_for_status()
+        assert (await http.post(base + "/mcp")).status_code == 401
     print("PASS: test token, eight tools, confirmation checks and cancellation")
 
 

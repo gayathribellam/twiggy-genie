@@ -8,3 +8,4 @@
 !data/*.json
 !assets/
 !assets/**
+!storage.py

@@ -10,3 +10,4 @@ live-results.json
 reused-results.json
 browser-results/
 node_modules/
+remote-results.json

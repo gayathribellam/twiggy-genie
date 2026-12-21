@@ -117,7 +117,9 @@ def chat(c, text):
 
 
 def test_logout_and_session_bound_approval(api):
-    data = {"email": "demo@example.org", "password": "unit-test-only"}
+    import uuid
+
+    data = {"email": f"{uuid.uuid4().hex}@example.org", "password": "unit-test-only"}
     first = api.post("/api/signup", json=data).json()["token"]
     second = api.post("/api/login", json=data).json()["token"]
     api.headers["Authorization"] = "Bearer " + first
@@ -533,3 +535,21 @@ def test_chat_budget_survives_quantity_edits_and_resets_on_checkout(api):
         == 200
     )
     assert api.get("/api/me").json()["budget"] == 500
+
+
+def test_health_and_transaction_rollback(api):
+    import server
+
+    health = api.get("/healthz").json()
+    assert health["status"] == "ok"
+    assert health["planner"] == "offline"
+    assert api.head("/healthz").status_code == 200
+    with pytest.raises(RuntimeError), server.db.transaction():
+        server.db.execute("INSERT INTO sessions VALUES(?,?,?)", ("rollback-test", 1, 0))
+        raise RuntimeError("Interrupted write")
+    assert (
+        server.db.execute(
+            "SELECT uid FROM sessions WHERE key=?", ("rollback-test",)
+        ).fetchone()
+        is None
+    )
