@@ -1,6 +1,7 @@
 import asyncio, os, httpx
 
 os.environ["GENIE_DB"] = ":memory:"
+os.environ["GENIE_OFFLINE"] = "1"
 from server import app
 from catalogue import dishes, restaurants
 from mcp import ClientSession
@@ -182,3 +183,81 @@ def test_constraints_across_cart(api):
     chat(api, "add something under ₹300")
     after = api.get("/api/me").json()["cart"]
     assert before["items"] and before["total"] <= after["total"] <= 300
+
+
+@pytest.mark.parametrize(
+    "mode", ["valid", "quota", "bad_action", "wrong_tool", "invalid_quantity"]
+)
+def test_gemini_boundary(api, monkeypatch, mode):
+    import planner
+
+    monkeypatch.setenv("GENIE_OFFLINE", "0")
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-test-key")
+
+    async def fake_post(self, url, **kwargs):
+        assert url == planner.ENDPOINT
+        body = kwargs["json"]
+        assert "dummy-test-key" not in json.dumps(body)
+        assert body["tools"][0]["function"]["name"] == "plan_meal"
+        args = {"action": "search", "query": "dosa", "quantity": 2, "max_total": 900}
+        if mode == "bad_action":
+            args["action"] = "place_order"
+        if mode == "invalid_quantity":
+            args["quantity"] = -1
+        name = "place_order" if mode == "wrong_tool" else "plan_meal"
+        output = {"name": name, "arguments": json.dumps(args)}
+        return httpx.Response(
+            429 if mode == "quota" else 200,
+            request=httpx.Request("POST", url),
+            json={
+                "choices": [{"message": {"tool_calls": [{"function": output}]}}],
+                "usage": {"total_tokens": 123},
+            },
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
+    events = [
+        json.loads(x)
+        for x in api.post(
+            "/api/chat", json={"text": "do dose chahiye"}
+        ).text.splitlines()
+    ]
+    assert events[0]["model"] == planner.MODEL
+    me = api.get("/api/me").json()
+    assert me["order"] is None
+    if mode == "valid":
+        assert events[0]["tokens"] == 123
+        assert me["cart"]["items"][0]["quantity"] == 2
+        assert "Dosa" in me["cart"]["items"][0]["name"]
+    else:
+        assert events[0]["status"] != "ok"
+        assert not me["cart"]["items"]
+
+
+def test_temporary_failure_retries_only_planner(api, monkeypatch):
+
+    monkeypatch.setenv("GENIE_OFFLINE", "0")
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-test-key")
+    attempts = []
+
+    async def simulate(self, url, **kwargs):
+        attempts.append(url)
+        if len(attempts) == 1:
+            return httpx.Response(503, request=httpx.Request("POST", url))
+        args = {"action": "search", "query": "light lunch", "cuisine": "Healthy"}
+        output = {"name": "plan_meal", "arguments": json.dumps(args)}
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"tool_calls": [{"function": output}]}}]},
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", simulate)
+    token = api.post("/api/eval/token", json={"city": "Mumbai", "diet": "jain"}).json()[
+        "token"
+    ]
+    api.headers["Authorization"] = "Bearer " + token
+    assert "yes" in chat(api, "light jain lunch")
+    assert "Placed order" in chat(api, "yes")
+    assert len(attempts) == 2
+    assert api.get("/api/me").json()["order"]["items"][0]["quantity"] == 1

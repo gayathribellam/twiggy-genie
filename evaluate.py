@@ -1,7 +1,30 @@
 import os, json, time
 
 os.environ["GENIE_DB"] = ":memory:"
-os.environ.pop("LLM_KEY", None)
+import argparse
+
+parser = argparse.ArgumentParser()
+parser.add_argument(
+    "--live", action="store_true", help="Send sample search messages to Gemini"
+)
+parser.add_argument(
+    "--delay", type=float, default=8, help="Seconds between live scenarios"
+)
+parser.add_argument(
+    "--reuse-plans",
+    action="store_true",
+    help="Reuse successful Gemini responses to identical model inputs within this run",
+)
+options = parser.parse_args()
+if options.reuse_plans and not options.live:
+    parser.error("--reuse-plans requires --live")
+os.environ["GENIE_OFFLINE"] = "0" if options.live else "1"
+import planner
+
+if options.live and not planner.enabled():
+    raise SystemExit(
+        "Set GEMINI_API_KEY in the local .env file before running live evaluations."
+    )
 from fastapi.testclient import TestClient
 from server import app
 
@@ -53,9 +76,33 @@ def matches(text, x):
     return True
 
 
+if options.reuse_plans:
+    original = planner.plan
+    plans = {}
+
+    async def reuse(text, cart, emit):
+        key = json.dumps([text, cart], sort_keys=True)
+        if key in plans:
+            await emit(dict(reused_plan=True))
+            return plans[key].copy()
+        if plans:
+            import asyncio
+
+            before = time.perf_counter()
+            await asyncio.sleep(options.delay)
+            await emit(dict(pacing=time.perf_counter() - before))
+        value = await original(text, cart, emit)
+        if value.get("action") != "error":
+            plans[key] = value.copy()
+        return value
+
+    planner.plan = reuse
+
 rows = []
 with TestClient(app) as c:
     for case in read("intents"):
+        if options.live and rows and not options.reuse_plans:
+            time.sleep(options.delay)
         p, e = case["profile"], case["expect"]
         token = c.post("/api/eval/token", json=p).json()["token"]
         c.headers["Authorization"] = "Bearer " + token
@@ -108,23 +155,59 @@ with TestClient(app) as c:
             ok = bool(
                 placed and placed["items"] == items and placed["total"] == cart["total"]
             )
+        model_events = [ev for ev in events if ev.get("model")]
+        provider_error = any(ev["status"] != "ok" for ev in model_events)
         row = dict(
+            reused_plan=any(ev.get("reused_plan") for ev in events),
+            model_calls=model_events,
+            provider_error=provider_error,
             id=case["id"],
-            passed=bool(ok and not violation),
+            passed=bool(ok and not violation and not provider_error),
             violation=violation,
-            ms=round((time.perf_counter() - start) * 1000, 1),
+            ms=round(
+                (
+                    time.perf_counter()
+                    - start
+                    - sum(ev.get("pacing", 0) for ev in events)
+                )
+                * 1000,
+                1,
+            ),
             calls=sum("tool" in x for x in events),
             reply=reply,
-            cost=0,
+            cost=None if model_events else 0,
         )
         rows.append(row)
         if not row["passed"]:
             print(row["id"], reply)
-with open("results.json", "w") as f:
+        if (
+            options.live
+            and provider_error
+            and model_events[-1]["status"] in {"401", "403", "404", "429"}
+        ):
+            print("Stopped after provider error", model_events[-1]["status"])
+            break
+output = (
+    "reused-results.json"
+    if options.reuse_plans
+    else "live-results.json"
+    if options.live
+    else "results.json"
+)
+with open(output, "w") as f:
     json.dump(rows, f, indent=2)
+print(
+    "Cases:",
+    len(rows),
+    "Model calls:",
+    sum(len(x["model_calls"]) for x in rows),
+    "Provider errors:",
+    sum(x["provider_error"] for x in rows),
+)
+print("Cost: unknown, check AI Studio usage" if options.live else "Model cost: 0")
 print(
     {
         k: sum(x[k] for x in rows) / (1 if k in ["passed", "violation"] else len(rows))
-        for k in ["passed", "violation", "calls", "ms", "cost"]
+        for k in ["passed", "violation", "calls", "ms"]
     }
 )

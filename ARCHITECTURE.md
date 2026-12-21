@@ -14,11 +14,11 @@ The backend binds a five-minute random ID to the user's current cart snapshot an
 
 ## When to ask versus act
 
-An ambiguous request or an edit without a target prompts a question. Search ranks eligible matches by rating, ETA and price. A matching item enters the cart for review. Explicit affirmative turns can place an order only with a pending preview. A new request invalidates that preview. The optional model proposes search parameters only. It cannot invoke checkout. Chat streams tool events followed by chunks of the assembled reply.
+An ambiguous request or an edit without a target prompts a question. Search ranks eligible matches by rating, ETA and price. A matching item enters the cart for review. Explicit affirmative turns can place an order only with a pending preview. A new request invalidates that preview. Gemini proposes a typed meal plan. Only server code chooses and executes MCP operations. The model cannot propose checkout, confirmation or cancellation. Chat streams tool events followed by chunks of the assembled reply.
 
 ## Limits worth demonstrating
 
-The local vocabulary is finite. Multi-item swaps, arbitrary preferences and follow-up edits are limited. A swap targets a single item, preserves quantity and can require lower spice. Free-text exclusions are weaker than saved profile checks. Use the dataset's allergen labels (peanut, tree_nut, gluten, dairy, soy, egg, shellfish). No catalogue can guarantee real-world allergen safety. Recall skips cancelled orders. Online logout revokes the current token. Offline logout only clears the browser copy. Production abuse controls, live provider testing and hosted client validation remain future work.
+The local vocabulary is finite. Multi-item swaps, arbitrary preferences and follow-up edits are limited. A swap targets a single item, preserves quantity and can require lower spice. Free-text exclusions are weaker than saved profile checks. Use the dataset's allergen labels (peanut, tree_nut, gluten, dairy, soy, egg, shellfish). No catalogue can guarantee real-world allergen safety. Recall skips cancelled orders. Online logout revokes the current token. Offline logout only clears the browser copy. Production abuse controls, hosted client validation and broader conversational testing remain future work.
 
 ## Why a single service?
 
@@ -30,12 +30,14 @@ At 3,000 static dishes, exact price comparisons and set membership are easy to i
 | --- | --- |
 | index.html | Follow ask through streamed tool events, then refresh for the cart and tracking. |
 | server.py | Follow chat → respond → call_tool → preview_order → place_order. Compare with /mcp and the HTTP tools route. |
+| planner.py | Sends one structured planning request to Gemini, validates the response and reports model usage or errors. |
 | catalogue.py | Inspect safe, item, eta and cart. These enforce profile eligibility and compute totals using catalogue prices. |
 | data/restaurants.json | Restaurant IDs, opening flags, positions and untrusted descriptions. |
 | data/dishes.json | Dish IDs, restaurant links, preparation times, prices, diets and allergens. |
 | data/intents.json | Scenario profiles, utterances and expected outcomes. Used only for evaluation. |
 | test_genie.py | Integration and regression checks with a temporary in-memory database. |
 | evaluate.py | Drives the chat API and checks observed outcomes against source records. |
+| evaluation-summary.json | Sanitized per-case live evaluation, excluding chat text. |
 | results.json | Generated per-case results, including replies, timings and tool counts. |
 | requirements.txt | Pinned Python dependencies. |
 | Dockerfile | Builds a single-worker image and puts mutable state under /state. |
@@ -47,3 +49,16 @@ At 3,000 static dishes, exact price comparisons and set membership are easy to i
 ## Regression to explain in the interview
 
 The original search joined dish and venue names before matching keywords. A chicken roll at Biryani Express therefore matched chicken biryani. The original evaluation checked confirmation without checking the dish. Search now matches dish terms separately, and the evaluator checks both the dish and portion count. Delhi returns no eligible match and Hyderabad returns actual chicken biryani. The original 35/40 overstated task success.
+
+## Gemini and checkout
+
+The server handles exact yes/no replies before planning. For other eligible turns, planner.py sends the text and minimal cart context to Gemini 3.5 Flash-Lite through Google's OpenAI-compatible endpoint. Only the plan_meal function is advertised. Its validated actions are search, clarify, swap, set_quantity and track. The application does not send a user's session token or a confirmation ID to the model. The text users type is included, so they should never type credentials in chat. A single retry is allowed for HTTP 502, 503 or 504 during planning. Cart writes and checkout are never retried by this client.
+
+The model does not generate the final receipt. Python uses the actual prices, item names and delivery estimate from preview_order. A provider error leaves cart contents unchanged, but any previously pending approval must be reviewed again. A successful model response means a valid plan was returned. It does not guarantee a suitable item exists.
+
+## Competition checks before submission
+
+1. Use a real hosted MCP client with the eval token route. Confirm the tool list, cross-user isolation, blocked items and expired or reused confirmations.
+2. Demonstrate a search, quantity change, explicit yes and order tracking. Show the additional confirmation for a total above ₹2,000. Check the active cart and model trace on screen.
+3. Run the supplied evaluation, inspect failures and compare against the offline baseline. Keep provider errors visible. Do not extrapolate a local run to the hidden tests.
+4. Before publishing the service, configure a persistent database volume, HTTPS, access controls for model usage, quota limits and the allowed host and origin settings. GitHub publication alone does not host the server.

@@ -426,7 +426,7 @@ app.mount("/mcp", remote)
 
 
 from mcp.server.fastmcp.exceptions import ToolError
-import httpx
+import planner
 
 
 @app.get("/api/me")
@@ -447,54 +447,12 @@ async def commerce(name: str, args: dict):
         raise HTTPException(400, str(e))
 
 
-async def plan(t):
-    # Optional model only sees user text and a read-only search schema.
-    if os.getenv("LLM_KEY"):
-        tool = next(x for x in await mcp.list_tools() if x.name == "search_restaurants")
-        async with httpx.AsyncClient(timeout=15) as client:
-            res = await client.post(
-                os.getenv("LLM_URL", "https://api.openai.com/v1/chat/completions"),
-                headers={"Authorization": "Bearer " + os.environ["LLM_KEY"]},
-                json=dict(
-                    model=os.getenv("LLM_MODEL", "gpt-4o-mini"),
-                    messages=[
-                        dict(
-                            role="system",
-                            content="Translate to a search. Query only dish name keywords. Omit absent filters.",
-                        ),
-                        dict(role="user", content=t),
-                    ],
-                    tools=[
-                        dict(
-                            type="function",
-                            function=dict(name=tool.name, parameters=tool.inputSchema),
-                        )
-                    ],
-                    tool_choice="required",
-                ),
-            )
-            res.raise_for_status()
-            raw = json.loads(
-                res.json()["choices"][0]["message"]["tool_calls"][0]["function"][
-                    "arguments"
-                ]
-            )
-            from jsonschema import validate, ValidationError
-
-            try:
-                validate(raw, tool.inputSchema)
-            except ValidationError:
-                return {}
-            return {k: v for k, v in raw.items() if k in tool.inputSchema["properties"]}
-    return {}
-
-
 def number(pattern, t, default):
     m = re.search(pattern, t)
     return int(m[1]) if m else default
 
 
-async def respond(t, call):
+async def respond(t, call, emit):
     t = t.strip().lower().rstrip("!.")
     with state() as s:
         p = s["profile"]
@@ -527,6 +485,41 @@ async def respond(t, call):
         return "Placed order " + result["order_id"] + ". Track it here."
     if t in ("no", "stop", "no thanks"):
         return "Order paused. Your cart is unchanged."
+    if re.search(r"\bfrom\s+.+?\d+\b", t) and not any(
+        re.search(r"\b" + re.escape(r["name"].lower()) + r"\b", t)
+        for r in restaurants.values()
+    ):
+        return "I cannot find that restaurant. Try another one?"
+    intent = {}
+    direct = (
+        "track",
+        "where",
+        "cancel order",
+        "cancel my order",
+        "make it",
+        "remove",
+        "delete",
+        "change quantity",
+    )
+    if (
+        not t.startswith(direct)
+        and t not in ("review", "checkout", "view cart", "show cart", "order now")
+        and "usual" not in t
+    ):
+        intent = await planner.plan(
+            t,
+            [dict(name=dishes[k]["name"], quantity=n) for k, n in quantities.items()],
+            emit,
+        )
+        action = intent.get("action")
+        if action == "error":
+            return "Gemini could not interpret this turn. Your cart is unchanged. Please try again."
+        if action == "clarify":
+            return intent.get("question") or "Which dish or cuisine would you prefer?"
+        if action == "set_quantity":
+            t = f"make it {intent['quantity']}"
+        if action == "track":
+            t = "track"
     if t.startswith(("track", "where", "cancel order", "cancel my order")):
         if not last:
             return "No orders yet."
@@ -569,10 +562,19 @@ async def respond(t, call):
         for x in last["items"]:
             await call("add_to_cart", dish_id=x["id"], quantity=x["quantity"])
     else:
-        swap = "swap" in t or "less spicy" in t or "replace" in t
+        swap = (
+            intent.get("action") == "swap"
+            or "swap" in t
+            or "less spicy" in t
+            or "replace" in t
+        )
         if swap and len(old) != 1:
             return "Which single dish should I swap?"
-        q = number(r"^(?:order |add |get )?(\d+)\s+", t, 2 if "for two" in t else 1)
+        q = number(
+            r"^(?:order |add |get )?(\d+)\s+",
+            t,
+            2 if "for two" in t else intent.get("quantity", 1),
+        )
         if not 1 <= q <= 99:
             return "How many portions would you like, from 1 to 99?"
         if swap:
@@ -582,6 +584,12 @@ async def respond(t, call):
             t,
             None,
         )
+        if intent.get("max_total"):
+            limit = (
+                min(limit or intent["max_total"], intent["max_total"])
+                if limit != 0
+                else 0
+            )
         if limit is None:
             limit = p["budget"] if q == 1 else 100000
         elif not swap:
@@ -602,8 +610,6 @@ async def respond(t, call):
             for w in "egg fried rice chicken paneer biryani prawn curry dosa idli salad noodles pizza burger thali chaat brownie mutton paratha dal chole".split()
             if re.search(r"\b" + w + r"s?\b", food_text)
         )
-        if not named and re.search(r"\bfrom\s+.+", t):
-            return "I cannot find that restaurant. Try another one?"
         cuisine = next(
             (
                 c
@@ -616,6 +622,27 @@ async def respond(t, call):
             cuisine = "Healthy"
         if swap and "less spicy" in t and not re.search(r"\b(with|for)\b", t):
             query = ""
+        suggestions = intent.get("query", "").lower().split()
+        generic = {
+            "light",
+            "meal",
+            "food",
+            "dinner",
+            "lunch",
+            "jain",
+            "vegetarian",
+            "healthy",
+            "dessert",
+            "desserts",
+            "something",
+            "spicy",
+            "breakfast",
+            "chinese",
+        }
+        query = query or " ".join(w for w in suggestions if w not in generic)
+        if "less spicy" in t and swap:
+            query = ""
+        cuisine = cuisine or intent.get("cuisine", "")
         if swap and not (query or cuisine or "less spicy" in t):
             return "Which dish should replace it?"
 
@@ -641,17 +668,18 @@ async def respond(t, call):
                     "under",
                 )
             )
-            or os.getenv("LLM_KEY")
+            or intent.get("action") == "search"
         ):
             return "What dish or cuisine are you in the mood for?"
-        try:
-            args = await plan(t)
-        except (httpx.HTTPError, KeyError, ValueError, TypeError, IndexError):
-            args = {}
+        args = {
+            k: intent[k] for k in ("veg", "jain", "exclude", "max_eta") if k in intent
+        }
         args.update(
             max_price=min(args.get("max_price") or 100000, limit // q),
             max_eta=number(r"(\d+)\s*min", t, args.get("max_eta") or 999),
-            min_spice=4 if ("spicy" in t or "teekha" in t) and not swap else 1,
+            min_spice=4
+            if ("spicy" in t or "teekha" in t) and not swap
+            else intent.get("min_spice", 1),
             veg=bool(re.search(r"\bveg(?:etarian)?\b", t)) or args.get("veg", False),
             jain="jain" in t or args.get("jain", False),
             exclude=list(args.get("exclude") or [])
@@ -671,7 +699,7 @@ async def respond(t, call):
                 )
             ],
         )
-        args["query"] = query or ("" if swap or named else args.get("query", ""))
+        args["query"] = query
         if named:
             args["restaurant_id"] = named["id"]
         if cuisine:
@@ -681,7 +709,8 @@ async def respond(t, call):
             x
             for r in matches
             for x in r["matches"]
-            if (not old or swap or r["id"] == dishes[old[0]]["restaurant_id"])
+            if x["spice_level"] <= intent.get("max_spice", 5)
+            and (not old or swap or r["id"] == dishes[old[0]]["restaurant_id"])
             and (
                 not swap
                 or (
@@ -735,7 +764,7 @@ async def chat(msg: Message):
 
     async def run():
         try:
-            reply = await respond(msg.text, call)
+            reply = await respond(msg.text, call, queue.put)
         except ToolError as e:
             reply = str(e)
         except Exception:

@@ -391,7 +391,8 @@
           buffer = lines.pop();
           for (let line of lines) {
             let ev = JSON.parse(line);
-            if (ev.tool) append("feed", "small", "↳ " + ev.tool);
+            if (ev.model) append("feed","small",ev.model+" · "+ev.status);
+            else if (ev.tool) append("feed", "small", "↳ " + ev.tool);
             else if (ev.delta) {
               bubble ??= append("feed", "div", "");
               bubble.textContent += ev.delta;
