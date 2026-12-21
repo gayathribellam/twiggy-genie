@@ -61,7 +61,7 @@ Choose an available dish from search. Use mode set and quantity zero to remove i
 
 The integration test uses the official MCP ClientSession over an in-process HTTP transport. It checks the tool list, authentication, isolation, blocked dishes, stale confirmations, two-step approval, replay and cancellation.
 
-The other tests cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
+The suite has 20 tests, including offer selection, refusal, expiry, cross-user isolation, budget revision and swaps. Other checks cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
 
 The local evaluation runs all 40 supplied requests through the chat HTTP endpoint with fresh profiles and simulated yes replies. It disables model calls. [Recorded results](results.json) cover the deterministic path only.
 
@@ -69,13 +69,25 @@ The local evaluation runs all 40 supplied requests through the chat HTTP endpoin
 | --- | ---: |
 | Tasks passed | 34/40 (85%) |
 | Detected constraint violations | 0 |
-| Mean tool calls per scenario | 2.1 |
-| Mean elapsed time per scenario | 9.5 ms |
+| Mean tool calls per scenario | 3.05 |
+| Mean elapsed time per scenario | 15.5 ms |
 | Model cost | ₹0 |
 
 These are in-process measurements including cart checks and follow-up turns. The harness checks preview, placement, selected refusal or clarification outcomes, profile restrictions and specified price caps. It independently reads source records to check diets, allergens, availability and totals, verifies selected dish and quantity requirements, and compares the placed order with the preview. It cannot certify real-world safety or judge all conversation quality. Several scenarios repeat across cities. Hidden tests have not run.
 
-Cases 5, 6, 15, 20, 29 and 34 remain unsuccessful. Pune has no paneer biryani for case 5, so the integration test exercises high-value confirmation separately. Case 6 names an absent Spice House 7. The initial parser silently picked another restaurant. It now asks for a different one, which still fails the exact-match check. Two dessert searches and two chicken biryani requests returned no eligible match with the active filters.
+### Alternative recommendations
+
+An unavailable request never counts as an original success just because another meal is available. The offline run had 34 original passes and six separate completed checkouts after simulated changes. The harness checks every offered dish against the source data and verifies that the cart stays unchanged until the customer chooses. It then simulates choosing option 1 and approving the preview, including a second yes above ₹2,000. Acceptance is scripted, not a measure of real customer preferences.
+
+| Case | Reason and follow-up |
+| --- | --- |
+| 5 | Pune has no paneer biryani. Offer ten portions of other paneer dishes, flag the saved budget and require two confirmations above ₹2,000. |
+| 6 | Spice House 7 is absent. Show the actual alternative restaurants in Bengaluru and respect the peanut restriction. |
+| 15 and 29 | Preserve two portions and suggest other chicken dishes in Delhi and Pune. |
+| 20 | No eligible Mumbai dessert under ₹150. Label the ₹136 snacks as savoury alternatives. |
+| 34 | No eligible vegetarian meal at ₹150 in Hyderabad. Show the ₹184 minimum. The simulated user explicitly changes the limit before viewing different dishes. |
+
+Try “a dessert under 150” with a vegetarian Hyderabad profile. Enter “budget ₹184” to see other available dishes. Choose a numbered option, or decline with “no”. An option is valid for five minutes. A selection only previews the order. The saved profile budget is unchanged.
 
 ## Live evaluation
 
@@ -88,7 +100,9 @@ Choose one command. The first runs fresh model calls for eligible turns. The sec
 
 ### Final live run without reuse
 
-[Per-case report](evaluation-summary.json) from `python evaluate.py --live --delay 4` with Gemini 3.5 Flash-Lite. All 40 cases completed, with 34 passes (85%), zero detected constraint violations and zero unresolved provider errors. Cases 5, 6, 15, 20, 29 and 34 remained unmatched. There were 34 new model plans (35 HTTP attempts including retries), six locally handled cases, 19,473 reported tokens, 2.1 mean MCP tool calls and 1.69 seconds mean end-to-end scenario time excluding deliberate inter-case waits. Actual cost depends on the Google project and was not verified. No hidden tests were run.
+[Per-case report](evaluation-summary.json) from `python evaluate.py --live --delay 4` with Gemini 3.5 Flash-Lite. All 40 cases ran. The original rubric recorded 34 passes (85%). The six remaining scenarios completed a separate alternative checkout after simulated acceptance. Case 34 required a new budget. These follow-ups do not change the original score.
+
+The run recorded zero detected violations and zero unresolved provider errors. There were 34 new plans (38 HTTP attempts including retries), six locally handled cases, 19,463 reported tokens, 3.05 mean MCP calls and 2.86 seconds per scenario including follow-ups and excluding inter-case pauses. Actual cost was not verified. Hidden tests have not run.
 
 ### Live evaluation history
 

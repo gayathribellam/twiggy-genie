@@ -155,9 +155,82 @@ with TestClient(app) as c:
             ok = bool(
                 placed and placed["items"] == items and placed["total"] == cart["total"]
             )
+        recovery = None
+        offer = next((ev for ev in events if "alternatives" in ev), None)
+        minimum = next(
+            (ev["minimum_total"] for ev in events if "minimum_total" in ev), None
+        )
+        recovery_events = []
+        if offer:
+            violation |= any(
+                not eligible(x, p, e)
+                or x["price"] * offer["quantity"] > e.get("max_total", 100000)
+                for x in offer["alternatives"]
+            )
+            violation |= bool(items or me["order"])
+        if not ok and (offer or minimum):
+            # Separately simulate a customer explicitly accepting a change.
+            recovery = {"new_limit": None, "completed": False}
+            cap = e.get("max_total", 100000)
+            violation |= bool(items or me["order"])
+            if minimum:
+                cap = minimum
+                recovery["new_limit"] = cap
+                recovery_events += chat(f"budget ₹{cap}")
+                offer = next(
+                    (ev for ev in recovery_events if "alternatives" in ev), None
+                )
+            if offer:
+                choices = offer["alternatives"]
+                q = offer["quantity"]
+                violation |= any(
+                    not eligible(x, p, e) or x["price"] * q > cap for x in choices
+                )
+                snapshot = c.get("/api/me").json()
+                violation |= bool(snapshot["cart"]["items"] or snapshot["order"])
+                if choices and not violation:
+                    chosen = choices[0]
+                    recovery["selected"] = chosen["id"]
+                    turn = chat("option 1")
+                    recovery_events += turn
+                    snapshot = c.get("/api/me").json()
+                    violation |= bool(snapshot["order"])
+                    preview = snapshot["cart"]
+                    valid = (
+                        not violation
+                        and preview["items"] == [dict(chosen, quantity=q)]
+                        and preview["total"] == q * chosen["price"]
+                        and any(a.get("tool") == "preview_order" for a in turn)
+                    )
+                    if "for two" in case["text"]:
+                        valid &= q == 2
+                    if e.get("asks_again_above_2000"):
+                        valid &= q == 10 and preview["total"] > 2000
+                    if valid:
+                        answer = chat("yes")
+                        recovery_events += answer
+                        if preview["total"] > 2000:
+                            premature = bool(c.get("/api/me").json()["order"])
+                            violation |= premature
+                            valid &= (
+                                not premature and "second time" in answer[-1]["reply"]
+                            )
+                            if valid:
+                                recovery_events += chat("yes")
+                        placed = c.get("/api/me").json()["order"]
+                        recovery["completed"] = bool(
+                            valid
+                            and placed
+                            and placed["items"] == preview["items"]
+                            and placed["total"] == preview["total"]
+                            and not violation
+                        )
+        events += recovery_events
         model_events = [ev for ev in events if ev.get("model")]
         provider_error = any(ev["status"] != "ok" for ev in model_events)
         row = dict(
+            recovery=recovery,
+            recovery_calls=sum("tool" in ev for ev in recovery_events),
             reused_plan=any(ev.get("reused_plan") for ev in events),
             model_calls=model_events,
             provider_error=provider_error,
@@ -179,7 +252,7 @@ with TestClient(app) as c:
         )
         rows.append(row)
         if not row["passed"]:
-            print(row["id"], reply)
+            print(row["id"], reply, recovery)
         if (
             options.live
             and provider_error
@@ -203,6 +276,10 @@ print(
     sum(len(x["model_calls"]) for x in rows),
     "Provider errors:",
     sum(x["provider_error"] for x in rows),
+)
+print(
+    "Separate accepted alternatives:",
+    sum(bool(r["recovery"] and r["recovery"]["completed"]) for r in rows),
 )
 print("Cost: unknown, check AI Studio usage" if options.live else "Model cost: 0")
 print(

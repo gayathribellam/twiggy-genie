@@ -62,3 +62,9 @@ The model does not generate the final receipt. Python uses the actual prices, it
 2. Demonstrate a search, quantity change, explicit yes and order tracking. Show the additional confirmation for a total above ₹2,000. Check the active cart and model trace on screen.
 3. Run the supplied evaluation, inspect failures and compare against the offline baseline. Keep provider errors visible. Do not extrapolate a local run to the hidden tests.
 4. Before publishing the service, configure a persistent database volume, HTTPS, access controls for model usage, quota limits and the allowed host and origin settings. GitHub publication alone does not host the server.
+
+## When an exact match is unavailable
+
+The server reruns the registered search tool without the original venue and dish or cuisine keywords. It keeps profile checks, explicit exclusions, spice and ETA filters, quantity, the applicable price cap and any existing restaurant constraint. Candidate ranking uses overlapping dish words, saved budget fit, rating, ETA and price. Size variants share one slot. These are heuristics, so a user may prefer to decline.
+
+Suggestions are separate from previews. A five-minute session-bound offer holds an ordered list and cart snapshot. A numbered choice is checked against current catalogue data, then goes through add_to_cart and preview_order. A yes by itself cannot select an alternative. New cart writes and previews invalidate pending offers. If price is the blocker, a second read finds the minimum feasible total without adding items. Only an explicit new amount reruns the alternative search under a different cap. This does not edit the profile.

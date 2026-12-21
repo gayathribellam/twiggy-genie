@@ -261,3 +261,131 @@ def test_temporary_failure_retries_only_planner(api, monkeypatch):
     assert "Placed order" in chat(api, "yes")
     assert len(attempts) == 2
     assert api.get("/api/me").json()["order"]["items"][0]["quantity"] == 1
+
+
+def as_user(api, **profile):
+    token = api.post("/api/eval/token", json=profile).json()["token"]
+    api.headers["Authorization"] = "Bearer " + token
+    return token
+
+
+def events_for(api, message):
+    return [
+        json.loads(line)
+        for line in api.post("/api/chat", json={"text": message}).text.splitlines()
+    ]
+
+
+def alternatives(api, message):
+    return next(
+        e["alternatives"] for e in events_for(api, message) if "alternatives" in e
+    )
+
+
+def test_options_need_choice_and_explicit_confirmation(api):
+    as_user(api, city="Delhi", diet="nonveg")
+    choices = alternatives(api, "chicken biryani for two")
+    assert len(choices) == 2
+    assert all("Chicken" in x["name"] for x in choices)
+    assert "option number" in chat(api, "yes")
+    assert "listed option" in chat(api, "option 8")
+    assert not api.get("/api/me").json()["cart"]["items"]
+    assert "yes" in chat(api, "second one")
+    state = api.get("/api/me").json()
+    assert not state["order"]
+    assert state["cart"]["items"] == [dict(choices[1], quantity=2)]
+    assert "Placed order" in chat(api, "yes")
+    assert "No current" in chat(api, "1")
+
+
+def test_budget_revision_requires_amount_and_choice(api):
+    as_user(api, city="Hyderabad", diet="veg", allergens=["tree_nut"])
+    initial = events_for(api, "a dessert under 150")
+    assert not any("alternatives" in e for e in initial)
+    floor = next(e["minimum_total"] for e in initial if "minimum_total" in e)
+    assert floor == 184
+    assert "new budget" in chat(api, "yes")
+    assert not api.get("/api/me").json()["cart"]["items"]
+    choices = alternatives(api, f"budget ₹{floor}")
+    assert all(
+        x["price"] <= floor and "tree_nut" not in x["allergens"] for x in choices
+    )
+    chat(api, "no")
+    assert "No current" in chat(api, "1")
+    assert not api.get("/api/me").json()["cart"]["items"]
+
+
+def test_offer_isolation_and_expiry(api, monkeypatch):
+    import server
+
+    initial = as_user(api, city="Mumbai", diet="veg", allergens=["tree_nut"])
+    alternatives(api, "a dessert under 150")
+    as_user(api, city="Mumbai", diet="veg")
+    assert "No current" in chat(api, "1")
+    api.headers["Authorization"] = "Bearer " + initial
+    now = server.time.time()
+    monkeypatch.setattr(server.time, "time", lambda: now + 301)
+    assert "No current" in chat(api, "1")
+    assert not api.get("/api/me").json()["cart"]["items"]
+
+
+def test_offer_invalidated_by_external_edit(api):
+    choices = alternatives(api, "pizza without dairy under 400")
+    assert all("dairy" not in x["allergens"] and x["price"] <= 400 for x in choices)
+    assert (
+        api.post(
+            "/api/tools/add_to_cart", json={"dish_id": choices[0]["id"]}
+        ).status_code
+        == 200
+    )
+    assert "No current" in chat(api, "1")
+    assert api.get("/api/me").json()["cart"]["items"][0]["quantity"] == 1
+
+
+def test_large_alternative_requires_two_approvals(api):
+    as_user(api, city="Pune", diet="veg", budget=400)
+    choices = alternatives(api, "order 10 paneer biryanis for the office")
+    assert all("Paneer" in x["name"] for x in choices)
+    assert "budget" in chat(api, "pehla")
+    assert "second time" in chat(api, "yes")
+    assert api.get("/api/me").json()["order"] is None
+    assert "Placed order" in chat(api, "yes")
+    assert api.get("/api/me").json()["order"]["items"][0]["quantity"] == 10
+
+
+def test_missing_venue_cannot_add_automatically(api):
+    as_user(api, city="Bengaluru", diet="nonveg", allergens=["peanut"])
+    choices = alternatives(
+        api, "order from Unknown Restaurant 819, whatever they recommend"
+    )
+    assert all(
+        "peanut" not in x["allergens"] and "819" not in x["restaurant"] for x in choices
+    )
+    assert not api.get("/api/me").json()["cart"]["items"]
+    chat(api, "no")
+    assert "No current" in chat(api, "option 2")
+
+
+def test_alternatives_preserve_request_constraints(api):
+    as_user(api, city="Bengaluru", diet="nonveg", allergens=["peanut"])
+    choices = alternatives(
+        api, "spicy vegetarian pizza without dairy under ₹400 within 35 minutes"
+    )
+    for x in choices:
+        assert x["veg_type"] == "veg" and x["eta"] <= 35
+        assert x["spice_level"] >= 4 and x["price"] <= 400
+        assert not {"peanut", "dairy"}.intersection(x["allergens"])
+    assert not api.get("/api/me").json()["cart"]["items"]
+
+
+def test_swap_offer_preserves_original_cart_until_chosen(api):
+    chat(api, "spicy under ₹300")
+    chat(api, "make it two")
+    before = api.get("/api/me").json()["cart"]
+    options = alternatives(api, "replace with pizza")
+    assert api.get("/api/me").json()["cart"] == before
+    assert all(x["id"] != before["items"][0]["id"] for x in options)
+    chat(api, "choose 1")
+    after = api.get("/api/me").json()
+    assert after["cart"]["items"] == [dict(options[0], quantity=2)]
+    assert not after["order"]

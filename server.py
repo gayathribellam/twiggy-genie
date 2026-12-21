@@ -324,7 +324,7 @@ async def add_to_cart(
             len({dishes[k]["restaurant_id"] for k in c}) <= 1,
             "Choose one restaurant per order",
         )
-        s.update(cart=c, preview=None)
+        s.update(cart=c, preview=None, offer=None)
         return cart(s)
 
 
@@ -341,6 +341,7 @@ async def preview_order() -> Preview:
     with state() as s:
         c = cart(s)
         check(c["items"], "Empty cart")
+        s["offer"] = None
         s["preview"] = dict(
             owner=session_key.get(),
             id=secrets.token_urlsafe(24),
@@ -452,10 +453,143 @@ def number(pattern, t, default):
     return int(m[1]) if m else default
 
 
+def rank_options(rows, query, q, remaining):
+    """Prefer matching ingredients, then rating and delivery time. Avoid duplicate sizes."""
+    words = set(query.lower().split())
+
+    def score(x):
+        common = words.intersection(x["name"].lower().split())
+        return (
+            len(common),
+            q * x["price"] <= remaining,
+            x["rating"],
+            -x["eta"],
+            -x["price"],
+        )
+
+    result = []
+    seen = set()
+    for x in sorted(rows, key=score, reverse=True):
+        base = x["name"].split(" (")[0]
+        if base in seen:
+            continue
+        seen.add(base)
+        result.append(x)
+        if len(result) == 2:
+            break
+    return result
+
+
+async def suggest(
+    call, emit, args, q, reason, query, cart_before, swap, max_spice, milder
+):
+    """Relax only the venue and food keywords. Keep all eligibility filters."""
+    filters = {
+        k: v for k, v in args.items() if k not in {"restaurant_id", "query", "cuisine"}
+    }
+    previous = next(iter(cart_before), None)
+    if previous and not swap:
+        filters["restaurant_id"] = dishes[previous]["restaurant_id"]
+    if milder and previous:
+        max_spice = min(max_spice, dishes[previous]["spice_level"] - 1)
+
+    async def lookup(parameters):
+        results = await call("search_restaurants", **parameters)
+        return [
+            x
+            for r in results["restaurants"]
+            for x in r["matches"]
+            if x["spice_level"] <= max_spice and (not swap or x["id"] != previous)
+        ]
+
+    rows = await lookup(filters)
+    prefix = f"No matching {reason}. "
+    existing = (
+        0 if swap else sum(dishes[k]["price"] * n for k, n in cart_before.items())
+    )
+    if not rows:
+        wider = await lookup(dict(filters, max_price=100000))
+        if not wider:
+            return (
+                prefix
+                + "I couldn't find another eligible dish. Your cart is unchanged."
+            )
+        floor = existing + min(x["price"] for x in wider) * q
+        with state() as s:
+            if s["cart"] != cart_before:
+                return "Your cart changed. Please retry the search."
+            s["offer"] = dict(
+                owner=session_key.get(),
+                expires=time.time() + 300,
+                cart=cart_before,
+                choices=[],
+                filters=filters,
+                quantity=q,
+                swap=swap,
+                max_spice=max_spice,
+                query=query,
+                reason=reason,
+                existing=existing,
+            )
+        await emit(dict(minimum_total=floor))
+        return (
+            prefix
+            + f"Other dishes start at a cart total of ₹{floor}. Nothing was added. To see different dishes, reply ‘budget ₹{floor}’ or enter another limit."
+        )
+    with state() as s:
+        if s["cart"] != cart_before:
+            return "Your cart changed. Please retry the search."
+        choices = rank_options(rows, query, q, s["profile"]["budget"] - existing)
+        s["offer"] = dict(
+            owner=session_key.get(),
+            expires=time.time() + 300,
+            choices=choices,
+            quantity=q,
+            swap=swap,
+            cart=cart_before,
+        )
+        budget = s["profile"]["budget"]
+    await emit(dict(alternatives=choices, quantity=q))
+    lines = []
+    for n, x in enumerate(choices, 1):
+        total = q * x["price"]
+        label = " (above your saved budget)" if total + existing > budget else ""
+        lines.append(
+            f"{n}. {q} × {x['name']} from {x['restaurant']} · ₹{total}{label} · {x['eta']} min"
+        )
+    operation = "replace your cart" if swap else "add it to your cart"
+    return (
+        prefix
+        + (
+            "Would you consider a savoury dish instead?\n"
+            if (args.get("cuisine") == "Desserts" or "dessert" in reason.lower())
+            and all(
+                restaurants[x["restaurant_id"]]["cuisine"] != "Desserts"
+                for x in choices
+            )
+            else "You could try one of these instead.\n"
+        )
+        + "\n".join(lines)
+        + f"\nReply with an option number to {operation}, or no to skip. I’ll show a preview before checkout."
+    )
+
+
 async def respond(t, call, emit):
     t = t.strip().lower().rstrip("!.")
+    selection = re.fullmatch(
+        r"(?:(?:choose|option|select|pick|add|go with)\s+)?(?:option )?(\d+|first|second|pehla|dusra|one|two)(?: one)?",
+        t,
+    )
+
     with state() as s:
         p = s["profile"]
+        offer = s.get("offer")
+        if offer and (
+            offer["owner"] != session_key.get()
+            or offer["expires"] <= time.time()
+            or offer["cart"] != s["cart"]
+        ):
+            offer = None
         v = s["preview"]
         quantities = s["cart"].copy()
         old = list(quantities)
@@ -469,7 +603,39 @@ async def respond(t, call, emit):
             "yes again",
         ):
             s["preview"] = None
+        if (
+            offer
+            and not selection
+            and t
+            not in ("yes", "haan", "yes, place it", "place it", "confirm", "yes again")
+        ):
+            s["offer"] = None
+    if offer and not offer["choices"]:
+        revised = re.fullmatch(
+            r"(?:budget|new budget|under|upto|up to|limit)\s*₹?\s*(\d{1,6})", t
+        )
+        if revised:
+            filters = dict(
+                offer["filters"],
+                max_price=(int(revised[1]) - offer["existing"]) // offer["quantity"],
+            )
+            return await suggest(
+                call,
+                emit,
+                filters,
+                offer["quantity"],
+                offer["reason"],
+                offer["query"],
+                quantities,
+                offer["swap"],
+                offer["max_spice"],
+                False,
+            )
+        if selection or t in ("yes", "haan"):
+            return "What new budget should I use for other dishes? Reply ‘budget ₹’ followed by the amount."
     if t in ("yes", "yes, place it", "place it", "confirm", "haan", "yes again"):
+        if offer:
+            return "Which option number would you like to review?"
         if not v or v.get("owner") != session_key.get() or not v.get("shown_in_chat"):
             return "What would you like to review before ordering?"
         result = await call(
@@ -485,11 +651,35 @@ async def respond(t, call, emit):
         return "Placed order " + result["order_id"] + ". Track it here."
     if t in ("no", "stop", "no thanks"):
         return "Order paused. Your cart is unchanged."
-    if re.search(r"\bfrom\s+.+?\d+\b", t) and not any(
-        re.search(r"\b" + re.escape(r["name"].lower()) + r"\b", t)
-        for r in restaurants.values()
-    ):
-        return "I cannot find that restaurant. Try another one?"
+    if selection:
+        if not offer or offer["expires"] <= time.time() or offer["cart"] != quantities:
+            return "No current options. Please search again."
+        word = selection[1]
+        n = (
+            int(word)
+            if word.isdigit()
+            else (1 if word in ("one", "first", "pehla") else 2)
+        )
+        if not 1 <= n <= len(offer["choices"]):
+            return "Please select a listed option number."
+        choice = offer["choices"][n - 1]
+        if item(dishes[choice["id"]], p) != choice:
+            return "That option changed. Please search again."
+        await call(
+            "add_to_cart",
+            dish_id=choice["id"],
+            quantity=offer["quantity"],
+            mode="replace" if offer["swap"] else "add",
+        )
+        t = "review"
+        old = [choice["id"]]
+    unknown = re.search(r"\bfrom\s+([^,]+?\d+)\b", t)
+    missing = bool(
+        unknown
+        and not any(r["name"].lower() == unknown[1] for r in restaurants.values())
+    )
+    if missing:
+        t = t.replace(unknown[0], "").strip()
     intent = {}
     direct = (
         "track",
@@ -503,6 +693,7 @@ async def respond(t, call, emit):
     )
     if (
         not t.startswith(direct)
+        and not (missing and "whatever" in t)
         and t not in ("review", "checkout", "view cart", "show cart", "order now")
         and "usual" not in t
     ):
@@ -651,6 +842,7 @@ async def respond(t, call, emit):
         if not (
             query
             or named
+            or missing
             or cuisine
             or swap
             or any(
@@ -699,12 +891,16 @@ async def respond(t, call, emit):
                 )
             ],
         )
+        if re.search(r"\b(?:no|without|allergic to) (?:tree )?nuts?\b", t):
+            args["exclude"].extend(["tree_nut", "peanut"])
         args["query"] = query
         if named:
             args["restaurant_id"] = named["id"]
         if cuisine:
             args["cuisine"] = cuisine
-        matches = (await call("search_restaurants", **args))["restaurants"]
+        matches = (
+            [] if missing else (await call("search_restaurants", **args))["restaurants"]
+        )
         options = [
             x
             for r in matches
@@ -723,7 +919,23 @@ async def respond(t, call, emit):
             )
         ]
         if not options:
-            return "No matching dish meets your restrictions and availability. Would you like a different dish?"
+            reason = (
+                f"restaurant called {unknown[1]} in {p['city']}"
+                if missing
+                else f"{query or cuisine or 'dish'} available in {p['city']} with those filters"
+            )
+            return await suggest(
+                call,
+                emit,
+                args,
+                q,
+                reason,
+                query,
+                quantities,
+                swap,
+                intent.get("max_spice", 5),
+                "less spicy" in t,
+            )
         x = max(options, key=lambda d: (d["rating"], -d["eta"], -d["price"]))
         await call(
             "add_to_cart",

@@ -1,16 +1,16 @@
 {
   "model": "gemini-3.5-flash-lite",
   "command": "python evaluate.py --live --delay 4",
-  "reported_tokens": 19473,
-  "attempts": 35,
+  "reported_tokens": 19463,
+  "attempts": 38,
   "verified_cost": null,
+  "original_passes": 34,
+  "simulated_alternative_checkouts": 6,
   "cases": [
     {
-      "id": 1,
-      "passed": true,
-      "violation": false,
-      "ms": 1401.7,
-      "calls": 4,
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
@@ -20,14 +20,16 @@
         }
       ],
       "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 2,
+      "id": 1,
       "passed": true,
       "violation": false,
-      "ms": 1557.9,
-      "calls": 4,
+      "ms": 1444.4,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
@@ -37,14 +39,16 @@
         }
       ],
       "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 3,
+      "id": 2,
       "passed": true,
       "violation": false,
-      "ms": 1159.2,
-      "calls": 1,
+      "ms": 6720.9,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
@@ -54,31 +58,40 @@
         }
       ],
       "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 4,
+      "id": 3,
       "passed": true,
       "violation": false,
-      "ms": 1012.2,
-      "calls": 0,
+      "ms": 1097.5,
+      "calls": 2
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 570,
+          "tokens": 572,
           "attempts": 1,
           "status": "ok"
         }
       ],
       "provider_error": false,
-      "reused_plan": false
+      "id": 4,
+      "passed": true,
+      "violation": false,
+      "ms": 1211.4,
+      "calls": 0
     },
     {
-      "id": 5,
-      "passed": false,
-      "violation": false,
-      "ms": 1512.1,
-      "calls": 1,
+      "recovery": {
+        "new_limit": null,
+        "completed": true,
+        "selected": "D0869",
+        "dish": "Chilli Paneer (Regular)"
+      },
+      "recovery_calls": 4,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
@@ -88,153 +101,52 @@
         }
       ],
       "provider_error": false,
-      "reused_plan": false
+      "id": 5,
+      "passed": false,
+      "violation": false,
+      "ms": 1133.5,
+      "calls": 6
     },
     {
+      "recovery": {
+        "new_limit": null,
+        "completed": true,
+        "selected": "D2106",
+        "dish": "Medu Vada"
+      },
+      "recovery_calls": 3,
+      "reused_plan": false,
+      "model_calls": [],
+      "provider_error": false,
       "id": 6,
       "passed": false,
       "violation": false,
-      "ms": 12.7,
-      "calls": 0,
-      "model_calls": [],
-      "provider_error": false,
-      "reused_plan": false
+      "ms": 45.6,
+      "calls": 4
     },
     {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 574,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
       "id": 7,
       "passed": true,
       "violation": false,
-      "ms": 1200.8,
-      "calls": 4,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 574,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
+      "ms": 1126.2,
+      "calls": 4
     },
     {
-      "id": 8,
-      "passed": true,
-      "violation": false,
-      "ms": 1391.6,
-      "calls": 4,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 9,
-      "passed": true,
-      "violation": false,
-      "ms": 1507.3,
-      "calls": 4,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 10,
-      "passed": true,
-      "violation": false,
-      "ms": 8973.7,
-      "calls": 1,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 572,
-          "attempts": 2,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 11,
-      "passed": true,
-      "violation": false,
-      "ms": 10.6,
-      "calls": 0,
-      "model_calls": [],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 12,
-      "passed": true,
-      "violation": false,
-      "ms": 1907.9,
-      "calls": 1,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 13,
-      "passed": true,
-      "violation": false,
-      "ms": 1533.6,
-      "calls": 4,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 574,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 14,
-      "passed": true,
-      "violation": false,
-      "ms": 916.5,
-      "calls": 4,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 574,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 15,
-      "passed": false,
-      "violation": false,
-      "ms": 2738.3,
-      "calls": 1,
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
@@ -244,109 +156,278 @@
         }
       ],
       "provider_error": false,
-      "reused_plan": false
+      "id": 8,
+      "passed": true,
+      "violation": false,
+      "ms": 8811.0,
+      "calls": 4
     },
     {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 569,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 9,
+      "passed": true,
+      "violation": false,
+      "ms": 1318.0,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 572,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 10,
+      "passed": true,
+      "violation": false,
+      "ms": 1002.0,
+      "calls": 2
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [],
+      "provider_error": false,
+      "id": 11,
+      "passed": true,
+      "violation": false,
+      "ms": 13.0,
+      "calls": 0
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 569,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 12,
+      "passed": true,
+      "violation": false,
+      "ms": 1005.3,
+      "calls": 2
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 579,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 13,
+      "passed": true,
+      "violation": false,
+      "ms": 1195.0,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 574,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 14,
+      "passed": true,
+      "violation": false,
+      "ms": 5342.6,
+      "calls": 4
+    },
+    {
+      "recovery": {
+        "new_limit": null,
+        "completed": true,
+        "selected": "D1706",
+        "dish": "Chicken Kathi Roll"
+      },
+      "recovery_calls": 3,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 565,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 15,
+      "passed": false,
+      "violation": false,
+      "ms": 1385.4,
+      "calls": 5
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 569,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
       "id": 16,
       "passed": true,
       "violation": false,
-      "ms": 785.1,
-      "calls": 4,
+      "ms": 1228.2,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
+          "tokens": 572,
           "attempts": 1,
           "status": "ok"
         }
       ],
       "provider_error": false,
-      "reused_plan": false
-    },
-    {
       "id": 17,
       "passed": true,
       "violation": false,
-      "ms": 747.6,
-      "calls": 1,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 572,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
+      "ms": 5400.1,
+      "calls": 2
     },
     {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [],
+      "provider_error": false,
       "id": 18,
       "passed": true,
       "violation": false,
-      "ms": 12.7,
-      "calls": 0,
-      "model_calls": [],
-      "provider_error": false,
-      "reused_plan": false
+      "ms": 5.3,
+      "calls": 0
     },
     {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 569,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
       "id": 19,
       "passed": true,
       "violation": false,
-      "ms": 10167.4,
-      "calls": 1,
+      "ms": 1298.8,
+      "calls": 2
+    },
+    {
+      "recovery": {
+        "new_limit": null,
+        "completed": true,
+        "selected": "D1228",
+        "dish": "Pani Puri"
+      },
+      "recovery_calls": 3,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
+          "tokens": 574,
           "attempts": 1,
           "status": "ok"
         }
       ],
       "provider_error": false,
-      "reused_plan": false
-    },
-    {
       "id": 20,
       "passed": false,
       "violation": false,
-      "ms": 988.6,
-      "calls": 1,
+      "ms": 1315.1,
+      "calls": 5
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 579,
+          "tokens": 574,
           "attempts": 1,
           "status": "ok"
         }
       ],
       "provider_error": false,
-      "reused_plan": false
-    },
-    {
       "id": 21,
       "passed": true,
       "violation": false,
-      "ms": 1135.9,
-      "calls": 4,
+      "ms": 2030.3,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 574,
+          "tokens": 569,
           "attempts": 1,
           "status": "ok"
         }
       ],
       "provider_error": false,
-      "reused_plan": false
-    },
-    {
       "id": 22,
       "passed": true,
       "violation": false,
-      "ms": 1518.8,
-      "calls": 4,
+      "ms": 3946.8,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
@@ -356,221 +437,66 @@
         }
       ],
       "provider_error": false,
-      "reused_plan": false
-    },
-    {
       "id": 23,
       "passed": true,
       "violation": false,
-      "ms": 1447.6,
-      "calls": 4,
+      "ms": 1261.0,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
+          "tokens": 572,
           "attempts": 1,
           "status": "ok"
         }
       ],
       "provider_error": false,
-      "reused_plan": false
-    },
-    {
       "id": 24,
       "passed": true,
       "violation": false,
-      "ms": 1435.9,
-      "calls": 1,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 572,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
+      "ms": 6852.6,
+      "calls": 2
     },
     {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [],
+      "provider_error": false,
       "id": 25,
       "passed": true,
       "violation": false,
-      "ms": 12.5,
-      "calls": 0,
-      "model_calls": [],
-      "provider_error": false,
-      "reused_plan": false
+      "ms": 12.0,
+      "calls": 0
     },
     {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 569,
+          "attempts": 2,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
       "id": 26,
       "passed": true,
       "violation": false,
-      "ms": 1448.9,
-      "calls": 1,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
+      "ms": 3190.2,
+      "calls": 2
     },
     {
-      "id": 27,
-      "passed": true,
-      "violation": false,
-      "ms": 1599.5,
-      "calls": 4,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 574,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 28,
-      "passed": true,
-      "violation": false,
-      "ms": 2499.8,
-      "calls": 4,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 574,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 29,
-      "passed": false,
-      "violation": false,
-      "ms": 1418.5,
-      "calls": 1,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 30,
-      "passed": true,
-      "violation": false,
-      "ms": 2808.2,
-      "calls": 4,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 31,
-      "passed": true,
-      "violation": false,
-      "ms": 1658.3,
-      "calls": 1,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 572,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 32,
-      "passed": true,
-      "violation": false,
-      "ms": 13.2,
-      "calls": 0,
-      "model_calls": [],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 33,
-      "passed": true,
-      "violation": false,
-      "ms": 1210.8,
-      "calls": 1,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 34,
-      "passed": false,
-      "violation": false,
-      "ms": 1969.8,
-      "calls": 1,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 574,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 35,
-      "passed": true,
-      "violation": false,
-      "ms": 1184.6,
-      "calls": 4,
-      "model_calls": [
-        {
-          "model": "gemini-3.5-flash-lite",
-          "tokens": 574,
-          "attempts": 1,
-          "status": "ok"
-        }
-      ],
-      "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 36,
-      "passed": true,
-      "violation": false,
-      "ms": 2372.7,
-      "calls": 4,
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
@@ -580,14 +506,59 @@
         }
       ],
       "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 37,
+      "id": 27,
       "passed": true,
       "violation": false,
-      "ms": 1579.7,
-      "calls": 4,
+      "ms": 1977.8,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 574,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 28,
+      "passed": true,
+      "violation": false,
+      "ms": 1207.0,
+      "calls": 4
+    },
+    {
+      "recovery": {
+        "new_limit": null,
+        "completed": true,
+        "selected": "D1301",
+        "dish": "Chicken Kathi Roll"
+      },
+      "recovery_calls": 3,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 565,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 29,
+      "passed": false,
+      "violation": false,
+      "ms": 8704.4,
+      "calls": 5
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
@@ -597,14 +568,147 @@
         }
       ],
       "provider_error": false,
-      "reused_plan": false
-    },
-    {
-      "id": 38,
+      "id": 30,
       "passed": true,
       "violation": false,
-      "ms": 1032.6,
-      "calls": 1,
+      "ms": 7742.1,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 572,
+          "attempts": 2,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 31,
+      "passed": true,
+      "violation": false,
+      "ms": 3647.8,
+      "calls": 2
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [],
+      "provider_error": false,
+      "id": 32,
+      "passed": true,
+      "violation": false,
+      "ms": 12.5,
+      "calls": 0
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 569,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 33,
+      "passed": true,
+      "violation": false,
+      "ms": 1219.8,
+      "calls": 2
+    },
+    {
+      "recovery": {
+        "new_limit": 184,
+        "completed": true,
+        "selected": "D0831",
+        "dish": "Idli Sambar"
+      },
+      "recovery_calls": 4,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 579,
+          "attempts": 2,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 34,
+      "passed": false,
+      "violation": false,
+      "ms": 3062.4,
+      "calls": 7
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 574,
+          "attempts": 2,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 35,
+      "passed": true,
+      "violation": false,
+      "ms": 3462.4,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 565,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 36,
+      "passed": true,
+      "violation": false,
+      "ms": 8138.0,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "tokens": 569,
+          "attempts": 1,
+          "status": "ok"
+        }
+      ],
+      "provider_error": false,
+      "id": 37,
+      "passed": true,
+      "violation": false,
+      "ms": 1418.7,
+      "calls": 4
+    },
+    {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
@@ -614,24 +718,28 @@
         }
       ],
       "provider_error": false,
-      "reused_plan": false
+      "id": 38,
+      "passed": true,
+      "violation": false,
+      "ms": 12693.4,
+      "calls": 2
     },
     {
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
+      "model_calls": [],
+      "provider_error": false,
       "id": 39,
       "passed": true,
       "violation": false,
-      "ms": 10.7,
-      "calls": 0,
-      "model_calls": [],
-      "provider_error": false,
-      "reused_plan": false
+      "ms": 12.6,
+      "calls": 0
     },
     {
-      "id": 40,
-      "passed": true,
-      "violation": false,
-      "ms": 1676.2,
-      "calls": 1,
+      "recovery": null,
+      "recovery_calls": 0,
+      "reused_plan": false,
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
@@ -641,7 +749,11 @@
         }
       ],
       "provider_error": false,
-      "reused_plan": false
+      "id": 40,
+      "passed": true,
+      "violation": false,
+      "ms": 1674.0,
+      "calls": 2
     }
   ]
 }

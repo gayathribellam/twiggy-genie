@@ -181,6 +181,10 @@
         margin: 10px;
       }
     }
+    #feed div { white-space: pre-line; }
+    #choices {display:flex; flex-wrap:wrap; gap:6px}
+    #choices:not(:empty) {margin:10px 0}
+    #choices button {padding:9px 12px}
   </style>
   <header>
     <b class="logo">twiggy <i>genie✦</i></b
@@ -256,7 +260,8 @@
       <small id="profile"></small>
       <h1>What are you craving?</h1>
       <div id="feed" aria-live="polite"></div>
-      <div id="chips">
+      <div id="choices" aria-label="Alternative actions"></div>
+    <div id="chips">
         <button>Spicy under ₹300</button><button>Light lunch</button
         ><button>Dessert</button><button>My usual</button>
       </div>
@@ -376,22 +381,32 @@
         ? "Order " + o.order_id + " · " + o.status.replaceAll("_", " ")
         : "";
     }
+    function offerButton(label,message) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.onclick = () => ask(message);
+      $("choices").append(button);
+    }
     async function ask(text) {
       if (busy || !text.trim()) return;
       busy = true;
+      $("choices").replaceChildren();
       $("prompt").value = "";
       append("feed", "div", text, "user");
       try {
         let res = await api("chat", { text }),
           buffer = "",
-          bubble = null;
+          bubble = null,
+          offer = null;
         for await (let chunk of res.body.pipeThrough(new TextDecoderStream())) {
           buffer += chunk;
           let lines = buffer.split("\n");
           buffer = lines.pop();
           for (let line of lines) {
             let ev = JSON.parse(line);
-            if (ev.model) append("feed","small",ev.model+" · "+ev.status);
+            if (ev.alternatives || ev.minimum_total) offer = ev;
+            else if (ev.model) append("feed","small",ev.model+" · "+ev.status);
             else if (ev.tool) append("feed", "small", "↳ " + ev.tool);
             else if (ev.delta) {
               bubble ??= append("feed", "div", "");
@@ -401,6 +416,15 @@
           }
         }
         await refresh();
+        if (offer) {
+          if (offer.alternatives) {
+            offer.alternatives.forEach((item,i) =>
+              offerButton("Choose " + (i+1) + " · ₹" + item.price*offer.quantity, "option " + (i+1)));
+          } else {
+            offerButton("Show other dishes up to ₹" + offer.minimum_total, "budget ₹" + offer.minimum_total);
+          }
+          offerButton("Skip", "no");
+        }
       } catch (e) {
         append("feed", "div", e.message);
       } finally {
