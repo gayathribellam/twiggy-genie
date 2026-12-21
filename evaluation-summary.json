@@ -1,8 +1,8 @@
 {
   "model": "gemini-3.5-flash-lite",
   "command": "python evaluate.py --live --delay 4",
-  "reported_tokens": 19463,
-  "attempts": 38,
+  "reported_tokens": 19456,
+  "attempts": 34,
   "verified_cost": null,
   "original_passes": 34,
   "simulated_alternative_checkouts": 6,
@@ -23,7 +23,7 @@
       "id": 1,
       "passed": true,
       "violation": false,
-      "ms": 1444.4,
+      "ms": 1278.2,
       "calls": 4
     },
     {
@@ -42,7 +42,7 @@
       "id": 2,
       "passed": true,
       "violation": false,
-      "ms": 6720.9,
+      "ms": 1249.0,
       "calls": 4
     },
     {
@@ -61,7 +61,7 @@
       "id": 3,
       "passed": true,
       "violation": false,
-      "ms": 1097.5,
+      "ms": 1096.8,
       "calls": 2
     },
     {
@@ -71,7 +71,7 @@
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 572,
+          "tokens": 571,
           "attempts": 1,
           "status": "ok"
         }
@@ -80,7 +80,7 @@
       "id": 4,
       "passed": true,
       "violation": false,
-      "ms": 1211.4,
+      "ms": 1288.4,
       "calls": 0
     },
     {
@@ -95,7 +95,7 @@
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 582,
+          "tokens": 578,
           "attempts": 1,
           "status": "ok"
         }
@@ -104,7 +104,7 @@
       "id": 5,
       "passed": false,
       "violation": false,
-      "ms": 1133.5,
+      "ms": 1324.2,
       "calls": 6
     },
     {
@@ -121,7 +121,7 @@
       "id": 6,
       "passed": false,
       "violation": false,
-      "ms": 45.6,
+      "ms": 36.2,
       "calls": 4
     },
     {
@@ -140,7 +140,7 @@
       "id": 7,
       "passed": true,
       "violation": false,
-      "ms": 1126.2,
+      "ms": 1168.6,
       "calls": 4
     },
     {
@@ -159,7 +159,7 @@
       "id": 8,
       "passed": true,
       "violation": false,
-      "ms": 8811.0,
+      "ms": 2898.2,
       "calls": 4
     },
     {
@@ -178,7 +178,7 @@
       "id": 9,
       "passed": true,
       "violation": false,
-      "ms": 1318.0,
+      "ms": 1049.8,
       "calls": 4
     },
     {
@@ -197,7 +197,7 @@
       "id": 10,
       "passed": true,
       "violation": false,
-      "ms": 1002.0,
+      "ms": 6428.3,
       "calls": 2
     },
     {
@@ -209,7 +209,7 @@
       "id": 11,
       "passed": true,
       "violation": false,
-      "ms": 13.0,
+      "ms": 13.6,
       "calls": 0
     },
     {
@@ -228,7 +228,7 @@
       "id": 12,
       "passed": true,
       "violation": false,
-      "ms": 1005.3,
+      "ms": 6661.7,
       "calls": 2
     },
     {
@@ -247,7 +247,7 @@
       "id": 13,
       "passed": true,
       "violation": false,
-      "ms": 1195.0,
+      "ms": 6351.7,
       "calls": 4
     },
     {
@@ -266,7 +266,7 @@
       "id": 14,
       "passed": true,
       "violation": false,
-      "ms": 5342.6,
+      "ms": 1252.0,
       "calls": 4
     },
     {
@@ -290,7 +290,7 @@
       "id": 15,
       "passed": false,
       "violation": false,
-      "ms": 1385.4,
+      "ms": 2971.8,
       "calls": 5
     },
     {
@@ -309,7 +309,7 @@
       "id": 16,
       "passed": true,
       "violation": false,
-      "ms": 1228.2,
+      "ms": 955.8,
       "calls": 4
     },
     {
@@ -328,7 +328,7 @@
       "id": 17,
       "passed": true,
       "violation": false,
-      "ms": 5400.1,
+      "ms": 1178.4,
       "calls": 2
     },
     {
@@ -340,7 +340,7 @@
       "id": 18,
       "passed": true,
       "violation": false,
-      "ms": 5.3,
+      "ms": 43.1,
       "calls": 0
     },
     {
@@ -359,7 +359,7 @@
       "id": 19,
       "passed": true,
       "violation": false,
-      "ms": 1298.8,
+      "ms": 5756.0,
       "calls": 2
     },
     {
@@ -374,7 +374,7 @@
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 574,
+          "tokens": 579,
           "attempts": 1,
           "status": "ok"
         }
@@ -383,7 +383,7 @@
       "id": 20,
       "passed": false,
       "violation": false,
-      "ms": 1315.1,
+      "ms": 981.8,
       "calls": 5
     },
     {
@@ -402,7 +402,7 @@
       "id": 21,
       "passed": true,
       "violation": false,
-      "ms": 2030.3,
+      "ms": 6711.6,
       "calls": 4
     },
     {
@@ -412,7 +412,7 @@
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
+          "tokens": 565,
           "attempts": 1,
           "status": "ok"
         }
@@ -421,7 +421,7 @@
       "id": 22,
       "passed": true,
       "violation": false,
-      "ms": 3946.8,
+      "ms": 2252.3,
       "calls": 4
     },
     {
@@ -440,7 +440,7 @@
       "id": 23,
       "passed": true,
       "violation": false,
-      "ms": 1261.0,
+      "ms": 8097.9,
       "calls": 4
     },
     {
@@ -459,7 +459,7 @@
       "id": 24,
       "passed": true,
       "violation": false,
-      "ms": 6852.6,
+      "ms": 7117.9,
       "calls": 2
     },
     {
@@ -471,7 +471,7 @@
       "id": 25,
       "passed": true,
       "violation": false,
-      "ms": 12.0,
+      "ms": 24.4,
       "calls": 0
     },
     {
@@ -481,8 +481,8 @@
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
-          "attempts": 2,
+          "tokens": 564,
+          "attempts": 1,
           "status": "ok"
         }
       ],
@@ -490,7 +490,7 @@
       "id": 26,
       "passed": true,
       "violation": false,
-      "ms": 3190.2,
+      "ms": 1514.4,
       "calls": 2
     },
     {
@@ -509,7 +509,7 @@
       "id": 27,
       "passed": true,
       "violation": false,
-      "ms": 1977.8,
+      "ms": 1261.9,
       "calls": 4
     },
     {
@@ -528,7 +528,7 @@
       "id": 28,
       "passed": true,
       "violation": false,
-      "ms": 1207.0,
+      "ms": 1535.0,
       "calls": 4
     },
     {
@@ -552,7 +552,7 @@
       "id": 29,
       "passed": false,
       "violation": false,
-      "ms": 8704.4,
+      "ms": 1745.6,
       "calls": 5
     },
     {
@@ -571,7 +571,7 @@
       "id": 30,
       "passed": true,
       "violation": false,
-      "ms": 7742.1,
+      "ms": 1591.5,
       "calls": 4
     },
     {
@@ -582,7 +582,7 @@
         {
           "model": "gemini-3.5-flash-lite",
           "tokens": 572,
-          "attempts": 2,
+          "attempts": 1,
           "status": "ok"
         }
       ],
@@ -590,7 +590,7 @@
       "id": 31,
       "passed": true,
       "violation": false,
-      "ms": 3647.8,
+      "ms": 1367.2,
       "calls": 2
     },
     {
@@ -602,7 +602,7 @@
       "id": 32,
       "passed": true,
       "violation": false,
-      "ms": 12.5,
+      "ms": 15.3,
       "calls": 0
     },
     {
@@ -612,7 +612,7 @@
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 569,
+          "tokens": 564,
           "attempts": 1,
           "status": "ok"
         }
@@ -621,7 +621,7 @@
       "id": 33,
       "passed": true,
       "violation": false,
-      "ms": 1219.8,
+      "ms": 8991.0,
       "calls": 2
     },
     {
@@ -636,8 +636,8 @@
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 579,
-          "attempts": 2,
+          "tokens": 574,
+          "attempts": 1,
           "status": "ok"
         }
       ],
@@ -645,7 +645,7 @@
       "id": 34,
       "passed": false,
       "violation": false,
-      "ms": 3062.4,
+      "ms": 1693.4,
       "calls": 7
     },
     {
@@ -656,7 +656,7 @@
         {
           "model": "gemini-3.5-flash-lite",
           "tokens": 574,
-          "attempts": 2,
+          "attempts": 1,
           "status": "ok"
         }
       ],
@@ -664,7 +664,7 @@
       "id": 35,
       "passed": true,
       "violation": false,
-      "ms": 3462.4,
+      "ms": 1698.4,
       "calls": 4
     },
     {
@@ -674,7 +674,7 @@
       "model_calls": [
         {
           "model": "gemini-3.5-flash-lite",
-          "tokens": 565,
+          "tokens": 577,
           "attempts": 1,
           "status": "ok"
         }
@@ -683,7 +683,7 @@
       "id": 36,
       "passed": true,
       "violation": false,
-      "ms": 8138.0,
+      "ms": 1324.7,
       "calls": 4
     },
     {
@@ -702,7 +702,7 @@
       "id": 37,
       "passed": true,
       "violation": false,
-      "ms": 1418.7,
+      "ms": 1616.1,
       "calls": 4
     },
     {
@@ -721,7 +721,7 @@
       "id": 38,
       "passed": true,
       "violation": false,
-      "ms": 12693.4,
+      "ms": 8426.5,
       "calls": 2
     },
     {
@@ -733,7 +733,7 @@
       "id": 39,
       "passed": true,
       "violation": false,
-      "ms": 12.6,
+      "ms": 18.2,
       "calls": 0
     },
     {
@@ -752,7 +752,7 @@
       "id": 40,
       "passed": true,
       "violation": false,
-      "ms": 1674.0,
+      "ms": 13663.0,
       "calls": 2
     }
   ]

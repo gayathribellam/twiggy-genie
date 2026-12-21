@@ -1,11 +1,15 @@
-import asyncio, os, httpx
+import asyncio
+import os
+
+import httpx
 
 os.environ["GENIE_DB"] = ":memory:"
 os.environ["GENIE_OFFLINE"] = "1"
-from server import app
-from catalogue import dishes, restaurants
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+
+from catalogue import dishes, restaurants
+from server import app
 
 
 def test_server():
@@ -86,6 +90,7 @@ async def exercise():
 
 
 import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -446,3 +451,85 @@ def test_stream_lifecycle_and_isolation(api, monkeypatch):
     api.post("/api/logout")
     assert server.order_snapshot(user, key) is None
     assert api.get("/api/orders/events").status_code == 401
+
+
+def test_chat_uses_exact_order_reference(api):
+    for _ in range(2):
+        assert "yes" in chat(api, "spicy under 300")
+        assert "Placed order" in chat(api, "yes")
+    newest, first = api.get("/api/me").json()["orders"]
+    assert api.post("/api/tools/cancel_order", json={"order_id": ""}).status_code == 400
+    assert "Which order" in chat(api, "cancel order abc")
+    assert "Which order" in chat(api, "cancel order")
+    assert first["order_id"] in chat(api, "track order #" + first["order_id"])
+    assert "CANCELLED" in chat(api, "cancel order " + first["order_id"])
+    latest, earlier = api.get("/api/me").json()["orders"]
+    assert latest["order_id"] == newest["order_id"] and latest["status"] == "PLACED"
+    assert earlier["status"] == "CANCELLED"
+
+
+def test_quantity_does_not_parse_dish_id_or_remove_wrong_dish(api):
+    chat(api, "spicy under 300")
+    dish = api.get("/api/me").json()["cart"]["items"][0]
+    assert "yes" in chat(api, "change quantity " + dish["id"] + " to 4")
+    assert "Which item" in chat(api, "remove D9999")
+    assert "Which item" in chat(api, "remove pizza")
+    assert "How many" in chat(api, "make it -2")
+    assert api.get("/api/me").json()["cart"]["items"][0]["quantity"] == 4
+
+
+def test_stale_plan_does_not_replace_external_edits(api, monkeypatch):
+    import server
+
+    chat(api, "spicy under 300")
+    dish = api.get("/api/me").json()["cart"]["items"][0]
+
+    async def edit_during_plan(*args):
+        await server.add_to_cart(dish["id"], 3, "set")
+        return {"action": "set_quantity", "quantity": 8}
+
+    monkeypatch.setattr(server.planner, "plan", edit_during_plan)
+    assert "changed" in chat(api, "double it")
+    assert api.get("/api/me").json()["cart"]["items"][0]["quantity"] == 3
+
+
+def test_mild_and_combined_exclusions(api):
+    from server import requested_exclusions
+
+    assert set(requested_exclusions("no milk, peanuts and soya")) == {
+        "dairy",
+        "peanut",
+        "soy",
+    }
+    assert set(requested_exclusions("tree-nut free and no wheat")) == {
+        "tree_nut",
+        "gluten",
+    }
+    assert "yes" in chat(api, "not spicy food without milk and peanuts under 500")
+    dish = api.get("/api/me").json()["cart"]["items"][0]
+    assert dish["spice_level"] <= 2 and not {"dairy", "peanut"}.intersection(
+        dish["allergens"]
+    )
+
+
+def test_zero_price_limit_is_respected(api):
+    chat(api, "spicy under ₹0")
+    assert not api.get("/api/me").json()["cart"]["items"]
+
+
+def test_chat_budget_survives_quantity_edits_and_resets_on_checkout(api):
+    chat(api, "spicy under 300")
+    reply = chat(api, "make it three")
+    assert "Above your ₹300 budget" in reply
+    assert api.get("/api/me").json()["budget"] == 300
+    preview = api.post("/api/tools/preview_order", json={}).json()
+    assert preview["over_budget"] and preview["budget"] == 300
+    args = {"confirmation_id": preview["confirmation_id"]}
+    assert api.post("/api/tools/place_order", json=args).status_code == 400
+    assert (
+        api.post(
+            "/api/tools/place_order", json=dict(args, approve_budget=True)
+        ).status_code
+        == 200
+    )
+    assert api.get("/api/me").json()["budget"] == 500

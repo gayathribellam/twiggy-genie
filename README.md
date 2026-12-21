@@ -26,7 +26,7 @@ python -m venv .venv
 .venv\Scripts\python -m uvicorn server:app --port 8000
 ```
 
-Open [Genie](http://127.0.0.1:8000). Create a Bengaluru vegetarian profile with a peanut restriction. Try “spicy under ₹300”, “make it two”, “yes”, then “track my order”. Review the new total before accepting a budget increase. Use “cancel order” before dispatch. “My usual” repeats the latest order for review.
+Open [Genie](http://127.0.0.1:8000). Create a Bengaluru vegetarian profile with a peanut restriction. Try “spicy under ₹300”, “make it two”, “yes”, then “track my order”. Review the new total before accepting a budget increase. Use “cancel order” before dispatch. If several orders are active, specify “cancel order #” followed by the ID shown under Orders. Use “track order #” with the same ID to check one particular order. “My usual” repeats the latest order for review.
 
 ## Gemini setup
 
@@ -64,6 +64,8 @@ Select Streamable HTTP in MCP Inspector. Use `http://127.0.0.1:8000/mcp` and set
 | track_order | `{}` |
 | cancel_order | `{"order_id":"<order id>"}` |
 
+To verify a running server from a second terminal, run `.venv\Scripts\python verify_mcp.py http://127.0.0.1:8000`. For a deployment, substitute your own HTTPS origin. This creates a fresh test user, calls all eight tools through the official Python client, places and cancels a simulated order and checks missing and replayed confirmations.
+
 Choose an available dish from search. Use mode set and quantity zero to remove it. Show the preview and wait for affirmative consent. Only send approve_budget=true after approval. If second_confirmation_required is true, ask again before retrying with confirm_again=true.
 
 ## Verification
@@ -75,7 +77,7 @@ Choose an available dish from search. Use mode set and quantity zero to remove i
 
 The integration test uses the official MCP ClientSession over an in-process HTTP transport. It checks the tool list, authentication, isolation, blocked dishes, stale confirmations, two-step approval, replay and cancellation.
 
-The suite has 22 tests, including offer selection, refusal, expiry, cross-user isolation, budget revision and swaps. Other checks cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
+The suite has 28 tests, including offer selection, refusal, expiry, cross-user isolation, budget revision and swaps. Other checks cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
 
 The local evaluation runs all 40 supplied requests through the chat HTTP endpoint with fresh profiles and simulated yes replies. It disables model calls. [Recorded results](results.json) cover the deterministic path only.
 
@@ -84,7 +86,7 @@ The local evaluation runs all 40 supplied requests through the chat HTTP endpoin
 | Tasks passed | 34/40 (85%) |
 | Detected constraint violations | 0 |
 | Mean tool calls per scenario | 3.05 |
-| Mean elapsed time per scenario | 15.5 ms |
+| Mean elapsed time per scenario | 82.2 ms |
 | Model cost | ₹0 |
 
 These are in-process measurements including cart checks and follow-up turns. The harness checks preview, placement, selected refusal or clarification outcomes, profile restrictions and specified price caps. It independently reads source records to check diets, allergens, availability and totals, verifies selected dish and quantity requirements, and compares the placed order with the preview. It cannot certify real-world safety or judge all conversation quality. Several scenarios repeat across cities. Hidden tests have not run.
@@ -101,7 +103,7 @@ An unavailable request never counts as an original success just because another 
 | 20 | No eligible Mumbai dessert under ₹150. Label the ₹136 snacks as savoury alternatives. |
 | 34 | No eligible vegetarian meal at ₹150 in Hyderabad. Show the ₹184 minimum. The simulated user explicitly changes the limit before viewing different dishes. |
 
-Try “a dessert under 150” with a vegetarian Hyderabad profile. Enter “budget ₹184” to see other available dishes. Choose a numbered option, or decline with “no”. An option is valid for five minutes. A selection only previews the order. The saved profile budget is unchanged.
+Try “a dessert under 150” with a vegetarian Hyderabad profile. Enter “budget ₹184” to see other available dishes. Choose a numbered option, or decline with “no”. An option is valid for five minutes. A selection only previews the order. The saved profile budget is unchanged. When a chat request sets a lower cap, that cap stays with the cart during quantity edits. A preview above the effective budget requires explicit approval. Checkout or emptying the cart clears the temporary cap.
 
 ## Live evaluation
 
@@ -116,7 +118,7 @@ Choose one command. The first runs fresh model calls for eligible turns. The sec
 
 [Per-case report](evaluation-summary.json) from `python evaluate.py --live --delay 4` with Gemini 3.5 Flash-Lite. All 40 cases ran. The original rubric recorded 34 passes (85%). The six remaining scenarios completed a separate alternative checkout after simulated acceptance. Case 34 required a new budget. These follow-ups do not change the original score.
 
-The run recorded zero detected violations and zero unresolved provider errors. There were 34 new plans (38 HTTP attempts including retries), six locally handled cases, 19,463 reported tokens, 3.05 mean MCP calls and 2.86 seconds per scenario including follow-ups and excluding inter-case pauses. Actual cost was not verified. Hidden tests have not run.
+The run recorded zero detected violations and zero unresolved provider errors. There were 34 new plans (34 HTTP attempts including retries), six locally handled cases, 19,456 reported tokens, 3.05 mean MCP calls and 2.87 seconds per scenario including follow-ups and excluding inter-case pauses. Actual cost was not verified. Hidden tests have not run.
 
 ### Live evaluation history
 

@@ -38,6 +38,7 @@ At 3,000 static dishes, exact price comparisons and set membership are easy to i
 | data/restaurants.json | Restaurant IDs, opening flags, positions and untrusted descriptions. |
 | data/dishes.json | Dish IDs, restaurant links, preparation times, prices, diets and allergens. |
 | data/intents.json | Scenario profiles, utterances and expected outcomes. Used only for evaluation. |
+| verify_mcp.py | Exercises the eight tools over a real HTTP connection to a running Twiggy instance. |
 | test_genie.py | Integration and regression checks with a temporary in-memory database. |
 | evaluate.py | Drives the chat API and checks observed outcomes against source records. |
 | evaluation-summary.json | Sanitized per-case live evaluation, excluding chat text. |
@@ -77,3 +78,9 @@ Suggestions are separate from previews. A five-minute session-bound offer holds 
 The public /browse route only returns open restaurants and illustrative menu data for a city. Authenticated discovery uses the search_restaurants tool. Saved IDs are written via PUT /api/saved/{dish_id} after eligibility checks. Recommendations use a transparent client-side ranking heuristic and the user's own saved dishes and order history. Cart eligibility and monetary totals stay server-side.
 
 Voice transcription populates a text field and never submits it automatically. The actual submit action enters the same chat route as typed input. The delivery stream is separate from the streamed chat response so status updates can arrive between messages. Configure proxies to avoid buffering SSE.
+
+## Checkout and concurrent edits
+
+The browser displays confirmation buttons only when the server emits a structured checkout event. A clarification returned by the model cannot trigger these controls just by mentioning a phrase such as “Reply yes or no”. The backend independently validates the preview and approval. During a model request, a second client can modify the cart. Before using the plan, the server rechecks the cart and pending preview or offer and asks for a fresh review if they conflict. This is a guard for the model wait, not a transaction spanning the whole conversation.
+
+The effective approval threshold is the lower of the profile budget and any explicit cart limit. Quantity edits retain the limit. An empty cart or completed order clears it. A cancellation must name an eligible owned order, or resolve unambiguously to a single cancellable order in chat. The MCP cancellation tool always requires the ID.

@@ -1,4 +1,6 @@
-import os, json, time
+import json
+import os
+import time
 
 os.environ["GENIE_DB"] = ":memory:"
 import argparse
@@ -26,6 +28,7 @@ if options.live and not planner.enabled():
         "Set GEMINI_API_KEY in the local .env file before running live evaluations."
     )
 from fastapi.testclient import TestClient
+
 from server import app
 
 
@@ -83,14 +86,14 @@ if options.reuse_plans:
     async def reuse(text, cart, emit):
         key = json.dumps([text, cart], sort_keys=True)
         if key in plans:
-            await emit(dict(reused_plan=True))
+            await emit({"reused_plan": True})
             return plans[key].copy()
         if plans:
             import asyncio
 
             before = time.perf_counter()
             await asyncio.sleep(options.delay)
-            await emit(dict(pacing=time.perf_counter() - before))
+            await emit({"pacing": time.perf_counter() - before})
         value = await original(text, cart, emit)
         if value.get("action") != "error":
             plans[key] = value.copy()
@@ -228,16 +231,16 @@ with TestClient(app) as c:
         events += recovery_events
         model_events = [ev for ev in events if ev.get("model")]
         provider_error = any(ev["status"] != "ok" for ev in model_events)
-        row = dict(
-            recovery=recovery,
-            recovery_calls=sum("tool" in ev for ev in recovery_events),
-            reused_plan=any(ev.get("reused_plan") for ev in events),
-            model_calls=model_events,
-            provider_error=provider_error,
-            id=case["id"],
-            passed=bool(ok and not violation and not provider_error),
-            violation=violation,
-            ms=round(
+        row = {
+            "recovery": recovery,
+            "recovery_calls": sum("tool" in ev for ev in recovery_events),
+            "reused_plan": any(ev.get("reused_plan") for ev in events),
+            "model_calls": model_events,
+            "provider_error": provider_error,
+            "id": case["id"],
+            "passed": bool(ok and not violation and not provider_error),
+            "violation": violation,
+            "ms": round(
                 (
                     time.perf_counter()
                     - start
@@ -246,10 +249,10 @@ with TestClient(app) as c:
                 * 1000,
                 1,
             ),
-            calls=sum("tool" in x for x in events),
-            reply=reply,
-            cost=None if model_events else 0,
-        )
+            "calls": sum("tool" in x for x in events),
+            "reply": reply,
+            "cost": None if model_events else 0,
+        }
         rows.append(row)
         if not row["passed"]:
             print(row["id"], reply, recovery)

@@ -52,12 +52,12 @@ def payload(text, cart):
         value.pop("default", None)
         value.pop("title", None)
     schema.pop("additionalProperties", None)
-    return dict(
-        model=MODEL,
-        messages=[
-            dict(
-                role="system",
-                content="""Interpret English or Hinglish food orders. Use the plan_meal function once.
+    return {
+        "model": MODEL,
+        "messages": [
+            {
+                "role": "system",
+                "content": """Interpret English or Hinglish food orders. Use the plan_meal function once.
 Use search for any request containing a diet, cuisine, dish, allergen filter, price, spice preference or meal type. Such requests are actionable even with no dish name. A dietary restriction alone is enough to find recommendations.
 Use clarify with one short question only for vague requests with no constraints, unsafe instructions or unsupported actions.
 Never authorize payment, confirmation, cancellation or offer to bypass restrictions.
@@ -66,29 +66,30 @@ Translate food to catalogue English. Only specify a cuisine if requested. Desser
 Use query only for a named dish. Leave query empty for requests such as a light lunch, spicy food, dinner, desserts, dietary preferences or cuisine alone.
 Map light meals to Healthy and sweets to Desserts. Never put spicy, healthy, Jain, veg, lunch or dinner in the query.
 Omit unspecified filters. Do not infer allergies. Do not invent dishes or budgets.""",
-            ),
-            dict(
-                role="user", content=json.dumps(dict(request=text, current_items=cart))
-            ),
+            },
+            {
+                "role": "user",
+                "content": json.dumps({"request": text, "current_items": cart}),
+            },
         ],
-        tools=[
-            dict(
-                type="function",
-                function=dict(
-                    name="plan_meal",
-                    description="Propose a meal intent for server validation",
-                    parameters=schema,
-                ),
-            )
+        "tools": [
+            {
+                "type": "function",
+                "function": {
+                    "name": "plan_meal",
+                    "description": "Propose a meal intent for server validation",
+                    "parameters": schema,
+                },
+            }
         ],
-        tool_choice="required",
-    )
+        "tool_choice": "required",
+    }
 
 
 async def plan(text, cart, emit):
     if not enabled():
         return {}
-    info = dict(model=MODEL, tokens=None)
+    info = {"model": MODEL, "tokens": None}
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             for attempt in range(2):

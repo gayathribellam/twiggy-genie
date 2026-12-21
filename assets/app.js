@@ -534,8 +534,8 @@ function cartPanel() {
           "</h2></div><p>Estimated delivery · " +
           c.eta +
           " min</p><p>" +
-          (c.total > me.profile.budget
-            ? "Above your ₹" + me.profile.budget + " default budget. "
+          (c.total > me.budget
+            ? "Above your ₹" + me.budget + " budget. "
             : "") +
           (c.total > 2000 ? "Two confirmations required." : "") +
           '</p><button class="orange" data-ask="review">Review with Genie ' +
@@ -556,6 +556,7 @@ async function update(id, n) {
       n == null ? { dish_id: id } : { dish_id: id, quantity: n, mode: "set" },
     );
     $("choices").replaceChildren();
+    if (!c.items.length) me.budget = me.profile.budget;
     syncCart(c);
     cartPanel();
   } catch (e) {
@@ -735,6 +736,7 @@ async function ask(text) {
       answer,
       final,
       offer,
+      checkout,
       model,
       tools = [];
     for await (const chunk of response.body.pipeThrough(
@@ -745,6 +747,7 @@ async function ask(text) {
       pending = lines.pop();
       for (const line of lines) {
         const ev = JSON.parse(line);
+        if (ev.checkout) checkout = ev.checkout;
         if (ev.model) model = ev.model + " · " + ev.status;
         if (ev.tool) tools.push(ev.tool);
         if (ev.alternatives || ev.minimum_total) offer = ev;
@@ -773,16 +776,13 @@ async function ask(text) {
           "budget ₹" + offer.minimum_total,
         );
       action("Skip", "no");
-    } else if (
-      final.includes("Reply yes or no") ||
-      final.includes("second time with yes")
-    ) {
+    } else if (checkout === "review" || checkout === "again") {
       action(
-        final.includes("second time") ? "Confirm again" : "Yes, place order",
+        checkout === "again" ? "Confirm again" : "Yes, place order",
         "yes",
       );
       action("No", "no");
-    } else if (final.startsWith("Placed order")) {
+    } else if (checkout === "placed") {
       const b = document.createElement("button");
       b.textContent = "Track order";
       b.onclick = orderPanel;

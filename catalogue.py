@@ -1,6 +1,7 @@
 """Static food catalogue, eligibility, distance and pricing rules."""
 
-import json, math
+import json
+import math
 from pathlib import Path
 
 
@@ -16,10 +17,11 @@ cities = sorted({r["city"] for r in restaurants.values()})
 
 
 def norm(a):
-    a = a.lower().strip().replace(" ", "_").rstrip("s")
+    a = a.lower().strip().replace(" ", "_").replace("-", "_").rstrip("s")
     return {
         "milk": "dairy",
         "nut": "tree_nut",
+        "treenut": "tree_nut",
         "groundnut": "peanut",
         "wheat": "gluten",
         "soya": "soy",
@@ -82,8 +84,8 @@ def cart(s):
     items = [
         dict(item(dishes[k], s["profile"]), quantity=q) for k, q in s["cart"].items()
     ]
-    return dict(
-        items=items,
-        total=sum(x["quantity"] * x["price"] for x in items),
-        eta=max([x["eta"] for x in items] or [0]),
-    )
+    return {
+        "items": items,
+        "total": sum(x["quantity"] * x["price"] for x in items),
+        "eta": max([x["eta"] for x in items] or [0]),
+    }
