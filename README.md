@@ -2,6 +2,20 @@
 
 Order simulated meals through a web chat or a Streamable HTTP MCP client. The India AI Open Round 2 catalogue contains 120 restaurants and 3,000 dishes across six cities. No payments or real deliveries occur.
 
+![Twiggy Genie desktop catalogue](docs/wide.jpg)
+
+[Mobile preview](docs/mobile.jpg) · [Live Gemini chat example](docs/chat.jpg)
+
+## Explore the app
+
+Choose a city before signing in. Guests see the full open catalogue for that city, including non-vegetarian options. Sign in or select **Try a vegetarian demo** for a temporary user with a ₹500 budget and no allergen exclusions. Once signed in, the menu uses the profile city, diet and allergen labels. Tap a dish name to inspect its ingredients of concern, or a restaurant to browse its menu. Save favourites with the heart. Recommended picks use rating, local time, budget, saved items and past orders.
+
+Use **Cart** to adjust quantities and **Review with Genie** for confirmation. The **Orders** panel shows simulated progress, cancellation while eligible and repeat ordering. Delivery changes appear automatically in chat through an authenticated server-sent event stream. No real courier is tracked.
+
+### Voice ordering
+
+In **Chat**, choose English (India) or Hindi and tap the microphone. Check the editable transcript before sending. Turn on **Read aloud** for spoken replies. These controls use the browser's speech APIs. Voice availability and language quality depend on the browser, operating system, microphone permissions and connection. Recognition may send audio to a browser provider. Use localhost or HTTPS and demo data. Typing always remains available. The app does not store raw audio.
+
 ## Run locally on Windows
 
 Use Python 3.13. Run these commands in PowerShell from the repository root.
@@ -61,7 +75,7 @@ Choose an available dish from search. Use mode set and quantity zero to remove i
 
 The integration test uses the official MCP ClientSession over an in-process HTTP transport. It checks the tool list, authentication, isolation, blocked dishes, stale confirmations, two-step approval, replay and cancellation.
 
-The suite has 20 tests, including offer selection, refusal, expiry, cross-user isolation, budget revision and swaps. Other checks cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
+The suite has 22 tests, including offer selection, refusal, expiry, cross-user isolation, budget revision and swaps. Other checks cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
 
 The local evaluation runs all 40 supplied requests through the chat HTTP endpoint with fresh profiles and simulated yes replies. It disables model calls. [Recorded results](results.json) cover the deterministic path only.
 
@@ -98,7 +112,7 @@ Try “a dessert under 150” with a vegetarian Hyderabad profile. Enter “budg
 
 Choose one command. The first runs fresh model calls for eligible turns. The second saves quota by reusing successful plans for exactly repeated message and cart inputs in this evaluation process. Both still run each case with a fresh user and recompute all catalogue, safety and checkout decisions. Production chat does not share this cache. Reports are local live-results.json or reused-results.json. A missing key stops a live run. Authentication, endpoint and quota errors can end the run early. Check the completed count before comparing. Token counts use provider usage where available. Null model cost means billing was not verified. Review your project usage in AI Studio.
 
-### Final live run without reuse
+### Phase 1 live evaluation without reuse
 
 [Per-case report](evaluation-summary.json) from `python evaluate.py --live --delay 4` with Gemini 3.5 Flash-Lite. All 40 cases ran. The original rubric recorded 34 passes (85%). The six remaining scenarios completed a separate alternative checkout after simulated acceptance. Case 34 required a new budget. These follow-ups do not change the original score.
 
@@ -113,6 +127,19 @@ The first live run passed 23/40 cases, with seven provider errors. It ran before
 On the supplied 40 scenarios, the revised planner achieved 34/40 with zero detected constraint violations and 2.1 MCP calls per case. Eleven distinct inputs went to Gemini, with two transient retries (13 HTTP attempts, 6,327 reported tokens). Another 23 scenarios reused exact plans and six were handled locally. No planner calls failed after retries. Mean elapsed time for the eleven fresh scenarios was approximately 2.68 seconds excluding configured eight-second pauses. This is a mixed run, not 40 independent live generations. Provider billing was not verified. The six unsuccessful scenarios match the local run.
 
 A separate live smoke test used “Mujhe 300 rupaye ke andar teekha khana chahiye”, changed quantity to two, confirmed, tracked and cancelled a simulated order. One successful Hinglish example does not establish general language coverage.
+
+## Phase 2 browser verification
+
+Install Chrome, Node.js 24 and the Python dependencies above. Run from the project root.
+
+```powershell
+npm install --no-save --package-lock=false playwright-core@1.66.1
+node browser-test.cjs
+```
+
+This starts an isolated offline server on port 18972 with an in-memory database. The browser test checks widths 320–1300 px, filters, search, sorting, menus, favourites, cart edits, checkout, an actual timed SSE transition, cancellation and budget revision. The speech results and permission refusal are simulated. Screenshots go to the ignored browser-results directory. A separate live Gemini check exercised a Hinglish prompt, preview, declining confirmation and removing the item. The full 40-case Phase 2 rerun was offline.
+
+The bundled images are AI-generated examples shared across similar dishes. Lucide icons and DM Sans are served locally with their licenses under assets/.
 
 ## Deployment
 

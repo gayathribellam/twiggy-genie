@@ -389,3 +389,60 @@ def test_swap_offer_preserves_original_cart_until_chosen(api):
     after = api.get("/api/me").json()
     assert after["cart"]["items"] == [dict(options[0], quantity=2)]
     assert not after["order"]
+
+
+def test_public_catalogue_and_saves(api):
+    for city in {r["city"] for r in restaurants.values()}:
+        rows = api.get("/browse", params={"city": city}).json()["restaurants"]
+        assert rows and all(
+            x["city"] == city and x["is_open"] and "description" not in x for x in rows
+        )
+    assert api.get("/browse?city=missing").status_code == 422
+    assert api.put("/api/saved/unknown?saved=true").status_code == 404
+    available = api.post("/api/tools/search_restaurants", json={}).json()[
+        "restaurants"
+    ][0]["matches"][0]["id"]
+    assert api.put(f"/api/saved/{available}?saved=true").json()["saved"] == [available]
+    original = api.headers["Authorization"]
+    as_user(api, city="Delhi", diet="veg")
+    assert api.get("/api/me").json()["saved"] == []
+    assert api.put(f"/api/saved/{available}?saved=true").status_code == 400
+    api.headers["Authorization"] = original
+    assert api.put(f"/api/saved/{available}?saved=false").json()["saved"] == []
+
+
+def test_stream_lifecycle_and_isolation(api, monkeypatch):
+    import server
+
+    chat(api, "spicy under ₹300")
+    chat(api, "yes")
+    order = api.get("/api/me").json()["order"]
+    key = server.digest(api.headers["Authorization"][7:])
+    user = server.db.execute("SELECT uid FROM sessions WHERE key=?", (key,)).fetchone()[
+        0
+    ]
+    assert server.order_snapshot(user + 1, key) is None
+    clock = [order["created"]]
+    monkeypatch.setattr(server.time, "time", lambda: clock[0])
+
+    async def exercise_stream():
+        async def advance(seconds):
+            clock[0] += 30
+
+        with monkeypatch.context() as ctx:
+            ctx.setattr(server.asyncio, "sleep", advance)
+            frames = [
+                json.loads(line[6:])[0] async for line in server.order_events(user, key)
+            ]
+        assert [f["status"] for f in frames] == server.stages
+        assert all(f["order_id"] == order["order_id"] for f in frames)
+
+    asyncio.run(exercise_stream())
+    res = api.get("/api/orders/events")
+    assert (
+        res.headers["content-type"].startswith("text/event-stream")
+        and "DELIVERED" in res.text
+    )
+    api.post("/api/logout")
+    assert server.order_snapshot(user, key) is None
+    assert api.get("/api/orders/events").status_code == 401

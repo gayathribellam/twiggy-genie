@@ -6,3 +6,5 @@
 !requirements.txt
 !data/
 !data/*.json
+!assets/
+!assets/**

@@ -52,6 +52,11 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan)
+from fastapi.staticfiles import StaticFiles
+
+app.mount(
+    "/assets", StaticFiles(directory=Path(__file__).with_name("assets")), name="assets"
+)
 
 
 class Profile(BaseModel):
@@ -437,6 +442,9 @@ async def me():
             profile=s["profile"],
             cart=cart(s),
             order=status(s["orders"][-1]) if s["orders"] else None,
+            orders=[status(o) for o in reversed(s["orders"])],
+            live_model=planner.enabled(),
+            saved=s.get("saved", []),
         )
 
 
@@ -1001,3 +1009,75 @@ async def chat(msg: Message):
             task.cancel()
 
     return StreamingResponse(stream(), media_type="application/x-ndjson")
+
+
+@app.get("/browse")
+async def browse(city: str = "Bengaluru"):
+    """Read-only public preview before a customer signs in."""
+    if city not in cities:
+        raise HTTPException(422, "Unsupported city")
+    p = Profile(city=city, diet="nonveg").model_dump()
+    group = {
+        r["id"]: dict(r, matches=[])
+        for r in restaurants.values()
+        if r["city"] == city and r["is_open"]
+    }
+    for d in dishes.values():
+        if d["restaurant_id"] in group:
+            group[d["restaurant_id"]]["matches"].append(item(d, p))
+    return {"restaurants": list(group.values())}
+
+
+def order_snapshot(user, key):
+    row = db.execute(
+        "SELECT state FROM users JOIN sessions ON users.id=sessions.uid WHERE users.id=? AND sessions.key=? AND sessions.expires>?",
+        (user, key, time.time()),
+    ).fetchone()
+    if not row:
+        return None
+    return [status(o) for o in reversed(json.loads(row[0])["orders"])]
+
+
+async def order_events(user, key):
+    # Never hold a transaction while waiting for the next transition.
+    previous = None
+    while True:
+        orders = order_snapshot(user, key)
+        if orders is None:
+            return
+        version = [(o["order_id"], o["status"]) for o in orders]
+        if version != previous:
+            yield "data: " + json.dumps(orders) + "\n\n"
+            previous = version
+        else:
+            yield ": heartbeat\n\n"
+        if all(o["status"] in ("DELIVERED", "CANCELLED") for o in orders):
+            return
+        await asyncio.sleep(2)
+
+
+@app.get("/api/orders/events")
+async def live_orders():
+    return StreamingResponse(
+        order_events(uid.get(), session_key.get()),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.put("/api/saved/{dish_id}")
+async def save_dish(dish_id: str, saved: bool):
+    with state() as s:
+        values = set(s.get("saved", []))
+        if saved:
+            if dish_id not in dishes:
+                raise HTTPException(404, "Unknown dish")
+            try:
+                item(dishes[dish_id], s["profile"])
+            except ValueError:
+                raise HTTPException(400, "Dish unavailable for this profile")
+            values.add(dish_id)
+        else:
+            values.discard(dish_id)
+        s["saved"] = sorted(values)
+        return {"saved": s["saved"]}

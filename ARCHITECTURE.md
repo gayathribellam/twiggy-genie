@@ -6,7 +6,7 @@ The browser sends chat turns to FastAPI. The agent calls FastMCP's in-process to
 
 The startup loader indexes the supplied JSON by original ID and discards restaurant descriptions before any ranking or model calls. Signup stores a salted scrypt password hash. A random bearer token maps to one user via a stored SHA-256 digest. SQLite stores profile, cart, preview and order history as one JSON document per user. A synchronous transaction protects each tool mutation. Multi-tool chat turns are not atomic. Use one process for this prototype.
 
-Only the server computes price and ETA. Travel time uses Haversine distance at an assumed 20 km/h. Without coordinates, the user's location defaults to the mean restaurant coordinates in their city. Typed addresses are stored but not geocoded. The slowest item determines cart ETA. Availability follows is_open. The simulator advances every 30 seconds when queried. The browser polls every ten seconds.
+Only the server computes price and ETA. Travel time uses Haversine distance at an assumed 20 km/h. Without coordinates, the user's location defaults to the mean restaurant coordinates in their city. Typed addresses are stored but not geocoded. The slowest item determines cart ETA. Availability follows is_open. The simulator advances every 30 seconds when queried. The browser uses a fetch-based SSE connection while orders are active, with the bearer token in a request header. The server checks session validity and status every two seconds, sends changes and closes when all orders are terminal. The browser refreshes state and reconnects on interruptions.
 
 ## Why enforce confirmation in code?
 
@@ -28,7 +28,10 @@ At 3,000 static dishes, exact price comparisons and set membership are easy to i
 
 | File | What to follow |
 | --- | --- |
-| index.html | Follow ask through streamed tool events, then refresh for the cart and tracking. |
+| index.html | Accessible forms, navigation, catalogue and sliding panel. |
+| assets/app.js | Catalogue ranking, chat events, voice input and output, cart operations and delivery SSE. |
+| assets/style.css | Responsive layouts, cards and photo crops. |
+| browser-test.cjs | Headless Chrome integration test with a disposable server. |
 | server.py | Follow chat → respond → call_tool → preview_order → place_order. Compare with /mcp and the HTTP tools route. |
 | planner.py | Sends one structured planning request to Gemini, validates the response and reports model usage or errors. |
 | catalogue.py | Inspect safe, item, eta and cart. These enforce profile eligibility and compute totals using catalogue prices. |
@@ -68,3 +71,9 @@ The model does not generate the final receipt. Python uses the actual prices, it
 The server reruns the registered search tool without the original venue and dish or cuisine keywords. It keeps profile checks, explicit exclusions, spice and ETA filters, quantity, the applicable price cap and any existing restaurant constraint. Candidate ranking uses overlapping dish words, saved budget fit, rating, ETA and price. Size variants share one slot. These are heuristics, so a user may prefer to decline.
 
 Suggestions are separate from previews. A five-minute session-bound offer holds an ordered list and cart snapshot. A numbered choice is checked against current catalogue data, then goes through add_to_cart and preview_order. A yes by itself cannot select an alternative. New cart writes and previews invalidate pending offers. If price is the blocker, a second read finds the minimum feasible total without adding items. Only an explicit new amount reruns the alternative search under a different cap. This does not edit the profile.
+
+## Catalogue and personalization
+
+The public /browse route only returns open restaurants and illustrative menu data for a city. Authenticated discovery uses the search_restaurants tool. Saved IDs are written via PUT /api/saved/{dish_id} after eligibility checks. Recommendations use a transparent client-side ranking heuristic and the user's own saved dishes and order history. Cart eligibility and monetary totals stay server-side.
+
+Voice transcription populates a text field and never submits it automatically. The actual submit action enters the same chat route as typed input. The delivery stream is separate from the streamed chat response so status updates can arrive between messages. Configure proxies to avoid buffering SSE.

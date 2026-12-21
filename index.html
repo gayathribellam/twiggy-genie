@@ -1,452 +1,173 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  />
-  <title>Twiggy Genie · Food delivery</title>
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      margin: 0;
-      background: #f7f5ef;
-      color: #193932;
-      font: 16px/1.5 system-ui;
-    }
-    header,
-    main {
-      max-width: 1140px;
-      margin: auto;
-      padding: 22px;
-      display: flex;
-      align-items: center;
-      gap: 20px;
-    }
-    header {
-      justify-content: space-between;
-    }
-    b.logo {
-      font: bold 31px Georgia;
-      letter-spacing: -1.5px;
-    }
-    i {
-      color: #df481e;
-    }
-    main {
-      align-items: flex-start;
-    }
-    section,
-    aside,
-    article {
-      background: white;
-      border-radius: 25px;
-      padding: 26px;
-      border: 1px solid #e7e4da;
-    }
-    section {
-      flex: 1;
-      min-width: 0;
-    }
-    aside {
-      width: 330px;
-    }
-    article {
-      max-width: 480px;
-      margin: 2vh auto;
-    }
-    h1,
-    h2 {
-      font: normal 38px/1.15 Georgia;
-      margin: 12px 0 22px;
-    }
-    h2 {
-      font-size: 27px;
-    }
-    small {
-      color: #526b64;
-    }
-    button,
-    input,
-    select {
-      padding: 13px 16px;
-      border-radius: 14px;
-      border: 1px solid #deded6;
-      background: white;
-      font: inherit;
-      color: inherit;
-      max-width: 100%;
-    }
-    button {
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 14px;
-    }
-    button:hover {
-      border-color: #e75329;
-    }
-    .primary {
-      background: #17483b;
-      color: white;
-      border: 0;
-    }
-    .orange {
-      background: #d94318;
-      color: white;
-      border: 0;
-    }
-    #entry input,
-    #entry select {
-      width: 100%;
-      margin: 4px 0 10px;
-    }
-    #feed {
-      height: 45vh;
-      overflow: auto;
-      padding: 10px 0;
-    }
-    #feed div {
-      border-radius: 18px;
-      padding: 13px 17px;
-      background: #f5f4ee;
-      width: fit-content;
-      max-width: 87%;
-      margin: 7px 0;
-      overflow-wrap: anywhere;
-    }
-    #feed .user {
-      margin-left: auto;
-      background: #17483b;
-      color: white;
-    }
-    #feed small {
-      display: block;
-      padding: 3px;
-      color: #44705f;
-    }
-    #send {
-      display: flex;
-      gap: 5px;
-      margin-top: 12px;
-    }
-    #prompt {
-      flex: 1;
-      min-width: 0;
-    }
-    #chips button {
-      margin: 3px;
-      padding: 9px 12px;
-    }
-    #basket div {
-      padding: 12px 0;
-      border-bottom: 1px dashed #ccc;
-    }
-    #basket button {
-      padding: 5px 10px;
-    }
-    #order {
-      background: #fff2dc;
-      border-radius: 15px;
-      padding: 14px;
-      margin-top: 22px;
-    }
-    #order:empty,
-    [hidden] {
-      display: none !important;
-    }
-    label {
-      font-size: 13px;
-      font-weight: bold;
-    }
-    @media (max-width: 780px) {
-      main {
-        display: block;
-        padding: 10px;
-      }
-      aside {
-        width: auto;
-        margin-top: 12px;
-      }
-      section {
-        padding: 16px;
-      }
-      h1 {
-        font-size: 30px;
-      }
-      #feed {
-        height: 37vh;
-      }
-      article {
-        margin: 10px;
-      }
-    }
-    #feed div { white-space: pre-line; }
-    #choices {display:flex; flex-wrap:wrap; gap:6px}
-    #choices:not(:empty) {margin:10px 0}
-    #choices button {padding:9px 12px}
-  </style>
-  <header>
-    <b class="logo">twiggy <i>genie✦</i></b
-    ><button id="logout" hidden>Sign out</button>
-  </header>
-  <article id="entry">
-    <small>YOUR FOOD ASSISTANT</small>
-    <h1>Let's find your next meal.</h1>
-    <form id="auth">
-      <label>Email<input type="email" name="email" required /></label
-      ><label
-        >Password<input type="password" name="password" minlength="8" required
-      /></label>
-      <div id="prefs">
-        <label
-          >City<select name="city">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/assets/mark.svg" />
+    <title>Twiggy Genie · Discover your next meal</title>
+    <link rel="stylesheet" href="/assets/style.css" />
+    <script defer src="/assets/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <a class="brand" href="/" aria-label="Twiggy Genie home"
+          ><span class="mark">✦</span>twiggy<span>genie</span></a
+        >
+        <label class="location"
+          ><i data-icon="map-pin"></i
+          ><select id="city" aria-label="Delivery city">
             <option>Bengaluru</option>
             <option>Mumbai</option>
             <option>Delhi</option>
             <option>Hyderabad</option>
             <option>Chennai</option>
-            <option>Pune</option>
-          </select></label
+            <option>Pune</option></select
+          ><i data-icon="chevron-down"></i
+        ></label>
+        <div class="spacer"></div>
+        <button id="chatToggle" aria-label="Chat with Genie">
+          <i data-icon="message-circle"></i><span>Chat</span></button
+        ><button id="orders" aria-label="Orders">
+          <i data-icon="receipt"></i><span>Orders</span>
+        </button>
+        <button id="account" aria-label="Account">
+          <i data-icon="user-round"></i><span id="accountLabel">Sign in</span>
+        </button>
+        <button class="dark" id="bag" aria-label="Cart">
+          <i data-icon="shopping-bag"></i><span>Cart</span><b id="count">0</b>
+        </button>
+      </nav>
+    </header>
+    <main class="wrap">
+      <button hidden id="tracking"></button>
+      <section class="hero">
+        <div class="plate left"></div>
+        <div class="plate right"></div>
+        <svg
+          class="scribble"
+          viewBox="0 0 1100 320"
+          preserveAspectRatio="none"
+          aria-hidden="true"
         >
-        <label
-          >Delivery address<input
-            name="address"
-            placeholder="Street and locality"
-        /></label>
-        <details>
-          <summary>Delivery coordinates for accurate ETA</summary>
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="4"
+            stroke-linecap="round"
+          >
+            <path d="M166 70l18 -28m0 47 32 -13M908 255l-19 20m37 -14 -2 26" />
+            <path
+              d="M155 306q95 -14 102 -69q3 -24 -17 -16t10 19q22 8 38 -8M863 24q-29 35 22 49t59 -42"
+              stroke-width="2"
+              stroke-dasharray="5 7"
+            />
+          </g>
+        </svg>
+        <div class="eyebrow">
+          <i data-icon="sparkles"></i> Your AI food assistant
+        </div>
+        <h1>What are you <em>craving?</em></h1>
+        <form id="heroForm" class="compose">
+          <i data-icon="sparkles"></i
+          ><input
+            id="prompt"
+            maxlength="800"
+            placeholder="Try “spicy under ₹300”"
+            aria-label="Ask Genie"
+          /><button
+            type="button"
+            class="mic"
+            title="Dictate your request"
+            aria-label="Dictate request"
+          >
+            <i data-icon="mic"></i></button
+          ><button class="orange">
+            Ask Genie <i data-icon="arrow-right"></i>
+          </button>
+        </form>
+        <div id="quick">
+          <button data-ask="Spicy food under ₹300">
+            <i data-icon="flame"></i> Spicy under ₹300</button
+          ><button data-ask="Light lunch">
+            <i data-icon="leaf"></i> Light & fresh</button
+          ><button data-ask="Vegetarian food within 30 minutes">
+            <i data-icon="clock-3"></i> Within 30 min
+          </button>
+        </div>
+      </section>
+      <section class="discover">
+        <div class="row tabs">
+          <button id="picks" class="active">For you</button
+          ><button id="venues">Restaurants</button
+          ><button id="saved">Saved</button>
+          <div class="spacer"></div>
+          <label class="search"
+            ><i data-icon="search"></i
+            ><input
+              id="search"
+              type="search"
+              placeholder="Search dishes or restaurants"
+              aria-label="Search catalogue"
+          /></label>
+        </div>
+        <div class="row filters" id="filters"></div>
+        <div class="row title">
+          <h2 id="heading">Top picks near you</h2>
+          <div class="spacer"></div>
+          <label class="sort"
+            ><i data-icon="sliders-horizontal"></i
+            ><select aria-label="Sort by" id="sort">
+              <option>Recommended</option>
+              <option>Price: low first</option>
+              <option>Fastest</option>
+              <option>Top rated</option>
+            </select></label
+          >
+        </div>
+        <div id="grid" aria-live="polite">Finding open restaurants…</div>
+        <button id="more" hidden>Show more</button>
+      </section>
+      <footer>
+        Simulated orders only · Photos illustrate cuisine styles. Check
+        catalogue labels before ordering.
+      </footer>
+    </main>
+
+    <dialog id="drawer">
+      <div class="row top">
+        <h2 id="panelTitle"></h2>
+        <div class="spacer"></div>
+        <button id="close" aria-label="Close"><i data-icon="x"></i></button>
+      </div>
+      <section id="panel"></section>
+      <section id="chat" hidden>
+        <div class="row voice">
+          <select id="language" aria-label="Voice language">
+            <option value="en-IN">English (India)</option>
+            <option value="hi-IN">हिन्दी</option></select
+          ><button id="read"><i data-icon="volume-x"></i> Read aloud off</button
+          ><button id="miniCart">Cart</button>
+        </div>
+        <div id="feed" aria-live="polite"></div>
+        <div id="choices" class="row"></div>
+        <form class="compose" id="send">
           <input
-            name="lat"
-            type="number"
-            step="any"
-            placeholder="Latitude"
-          /><input
-            name="lng"
-            type="number"
-            step="any"
-            placeholder="Longitude"
-          />
-        </details>
-        <label
-          >Diet<select name="diet">
-            <option value="veg">Vegetarian</option>
-            <option value="jain">Jain</option>
-            <option value="eggetarian">Eggetarian</option>
-            <option value="nonveg">Non-vegetarian</option>
-          </select></label
-        >
-        <label
-          >Allergens, separated by commas<input
-            name="allergens"
-            placeholder="peanut, dairy, gluten"
-        /></label>
-        <label
-          >Default budget (₹)<input
-            type="number"
-            name="budget"
-            min="1"
-            value="500"
+            aria-label="Message Genie"
+            id="reply"
+            maxlength="800"
+            placeholder="Message Genie…"
             required
-        /></label>
-      </div>
-      <button class="primary" id="enter">Create account</button>
-      <button type="button" id="toggle">Sign in instead</button>
-    </form>
-    <p id="error"></p>
-  </article>
-  <main hidden id="workspace">
-    <section>
-      <small id="profile"></small>
-      <h1>What are you craving?</h1>
-      <div id="feed" aria-live="polite"></div>
-      <div id="choices" aria-label="Alternative actions"></div>
-    <div id="chips">
-        <button>Spicy under ₹300</button><button>Light lunch</button
-        ><button>Dessert</button><button>My usual</button>
-      </div>
-      <form id="send">
-        <input
-          id="prompt"
-          placeholder="Ask Genie for a dish or a swap…"
-          required
-          maxlength="800"
-          autocomplete="off"
-        /><button class="orange">Send ↗</button>
-      </form>
-    </section>
-    <aside>
-      <small>YOUR ORDER</small>
-      <h2>Shopping cart</h2>
-      <div id="basket"></div>
-      <p id="total"></p>
-      <button class="primary" id="review">Review order</button>
-      <div id="order"></div>
-      <p>
-        <small
-          >Simulated delivery · No payment taken. ETA uses the city centre
-          estimate unless coordinates are supplied. Allergen checks use
-          catalogue labels only.</small
-        >
-      </p>
-    </aside>
-  </main>
-  <script>
-    const $ = (id) => document.getElementById(id);
-    let token = sessionStorage.token,
-      busy = false;
-    async function api(path, data) {
-      const res = await fetch("/api/" + path, {
-        headers: {
-          Authorization: "Bearer " + token,
-          "Content-Type": "application/json",
-        },
-        method: data ? "POST" : "GET",
-        body: JSON.stringify(data),
-      });
-      if (!res.ok) {
-        let e = await res.json();
-        throw Error(
-          typeof e.detail === "string"
-            ? e.detail
-            : "Please check the form fields",
-        );
-      }
-      return path === "chat" ? res : res.json();
-    }
-    $("toggle").onclick = () => {
-      let login = ($("prefs").hidden = !$("prefs").hidden);
-      $("enter").textContent = login ? "Sign in" : "Create account";
-      $("toggle").textContent = login
-        ? "Create account instead"
-        : "Sign in instead";
-    };
-    $("auth").onsubmit = async (e) => {
-      e.preventDefault();
-      let data = Object.fromEntries(new FormData(e.target));
-      data.allergens = data.allergens
-        .split(",")
-        .map((x) => x.trim())
-        .filter(Boolean);
-      for (let k of ["lat", "lng"]) if (!data[k]) delete data[k];
-      try {
-        token = sessionStorage.token = (
-          await api($("prefs").hidden ? "login" : "signup", data)
-        ).token;
-        await refresh();
-      } catch (e) {
-        $("error").textContent = e.message;
-      }
-    };
-    $("logout").onclick = async () => {
-      try { await api("logout", {}); } catch { /* clear the local session even when offline */ }
-      sessionStorage.removeItem("token");
-      location.reload();
-    };
-    function append(parent, tag, text, cls = "") {
-      let el = document.createElement(tag);
-      el.textContent = text;
-      el.className = cls;
-      $(parent).append(el);
-      $(parent).scrollTop = $(parent).scrollHeight;
-      return el;
-    }
-    async function refresh() {
-      let { profile: p, cart: c, order: o } = await api("me");
-      $("entry").hidden = true;
-      $("workspace").hidden = $("logout").hidden = false;
-      $("profile").textContent = [
-        p.city,
-        p.diet,
-        "₹" + p.budget + " budget",
-        ...p.allergens.map((a) => "No " + a),
-      ].join("  ·  ");
-      $("basket").textContent = c.items.length
-        ? ""
-        : "Your next meal starts in the chat.";
-      for (let x of c.items) {
-        let el = append(
-          "basket",
-          "div",
-          x.quantity + " × " + x.name + " · ₹" + x.price * x.quantity + " ",
-        );
-        let btn = document.createElement("button");
-        btn.textContent = "Remove";
-        btn.onclick = () => ask("Remove " + x.id);
-        el.append(btn);
-      }
-      $("total").textContent =
-        "Total ₹" + c.total + (c.eta ? " · " + c.eta + " min" : "");
-      $("order").textContent = o
-        ? "Order " + o.order_id + " · " + o.status.replaceAll("_", " ")
-        : "";
-    }
-    function offerButton(label,message) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = label;
-      button.onclick = () => ask(message);
-      $("choices").append(button);
-    }
-    async function ask(text) {
-      if (busy || !text.trim()) return;
-      busy = true;
-      $("choices").replaceChildren();
-      $("prompt").value = "";
-      append("feed", "div", text, "user");
-      try {
-        let res = await api("chat", { text }),
-          buffer = "",
-          bubble = null,
-          offer = null;
-        for await (let chunk of res.body.pipeThrough(new TextDecoderStream())) {
-          buffer += chunk;
-          let lines = buffer.split("\n");
-          buffer = lines.pop();
-          for (let line of lines) {
-            let ev = JSON.parse(line);
-            if (ev.alternatives || ev.minimum_total) offer = ev;
-            else if (ev.model) append("feed","small",ev.model+" · "+ev.status);
-            else if (ev.tool) append("feed", "small", "↳ " + ev.tool);
-            else if (ev.delta) {
-              bubble ??= append("feed", "div", "");
-              bubble.textContent += ev.delta;
-              $("feed").scrollTop = $("feed").scrollHeight;
-            }
-          }
-        }
-        await refresh();
-        if (offer) {
-          if (offer.alternatives) {
-            offer.alternatives.forEach((item,i) =>
-              offerButton("Choose " + (i+1) + " · ₹" + item.price*offer.quantity, "option " + (i+1)));
-          } else {
-            offerButton("Show other dishes up to ₹" + offer.minimum_total, "budget ₹" + offer.minimum_total);
-          }
-          offerButton("Skip", "no");
-        }
-      } catch (e) {
-        append("feed", "div", e.message);
-      } finally {
-        busy = false;
-      }
-    }
-    $("chips").onclick = (e) => {
-      if (e.target.tagName === "BUTTON") ask(e.target.textContent);
-    };
-    $("review").onclick = () => ask("review");
-    $("send").onsubmit = (e) => {
-      e.preventDefault();
-      ask($("prompt").value);
-    };
-    append(
-      "feed",
-      "div",
-      "Tell me a dish, a budget or how spicy you like it. I’ll show you the cart before ordering.",
-    );
-    if (token) refresh().catch(() => $("logout").click());
-    setInterval(() => {
-      if (token && !busy && !$("workspace").hidden) refresh().catch(() => {});
-    }, 10000);
-  </script>
+          /><button type="button" class="mic" aria-label="Dictate message">
+            <i data-icon="mic"></i></button
+          ><button class="orange" aria-label="Send">
+            <i data-icon="arrow-up"></i>
+          </button>
+        </form>
+        <small>Voice fills the message. Review it before sending.</small>
+      </section>
+      <div id="notice" role="status" hidden></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
 </html>
