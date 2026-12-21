@@ -1,4 +1,6 @@
-import hashlib, secrets, sqlite3, json, os, time, math, re
+import hashlib, secrets, sqlite3, json, os, time, re
+from pathlib import Path
+from catalogue import restaurants, dishes, cities, cart, check, item, safe
 from contextvars import ContextVar
 from contextlib import asynccontextmanager, contextmanager
 from typing import Literal
@@ -9,15 +11,6 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
 
-def load(name):
-    with open("data/" + name + ".json", encoding="utf8") as f:
-        return {x["id"]: x for x in json.load(f)}
-
-
-restaurants, dishes = load("restaurants"), load("dishes")
-for r in restaurants.values():
-    r.pop("description")
-cities = sorted({r["city"] for r in restaurants.values()})
 db = sqlite3.connect(
     os.getenv("GENIE_DB", "genie.db"), isolation_level=None, check_same_thread=False
 )
@@ -26,12 +19,28 @@ CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, salt
 CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY, uid INTEGER, expires REAL);
 """)
 uid = ContextVar("user")
+session_key = ContextVar("session_key")
 mcp = FastMCP(
     "Twiggy",
     stateless_http=True,
     json_response=True,
     streamable_http_path="/",
-    transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[
+            "localhost",
+            "localhost:*",
+            "127.0.0.1",
+            "127.0.0.1:*",
+            "[::1]:*",
+            *[x.strip() for x in os.getenv("MCP_HOSTS", "").split(",") if x.strip()],
+        ],
+        allowed_origins=[
+            "http://localhost:*",
+            "http://127.0.0.1:*",
+            *[x.strip() for x in os.getenv("MCP_ORIGINS", "").split(",") if x.strip()],
+        ],
+    ),
 )
 remote = mcp.streamable_http_app()
 
@@ -47,7 +56,7 @@ app = FastAPI(lifespan=lifespan)
 
 class Profile(BaseModel):
     diet: Literal["veg", "jain", "eggetarian", "nonveg"] = "veg"
-    allergens: list[str] = []
+    allergens: list[str] = Field(default_factory=list)
     city: str = "Bengaluru"
     budget: int = Field(500, gt=0)
     address: str = ""
@@ -116,9 +125,15 @@ async def login(p: Login):
     return session(row[0])
 
 
+@app.post("/api/logout")
+async def logout():
+    db.execute("DELETE FROM sessions WHERE key=?", (session_key.get(),))
+    return {"signed_out": True}
+
+
 @app.get("/")
 async def home():
-    return FileResponse("index.html")
+    return FileResponse(Path(__file__).with_name("index.html"))
 
 
 from fastapi.responses import JSONResponse
@@ -139,6 +154,7 @@ async def auth(req: Request, next_call):
         if header[:7].lower() != "bearer " or not row:
             return JSONResponse({"detail": "Sign in again"}, 401)
         uid.set(row[0])
+        session_key.set(digest(header[7:]))
     if req.url.path == "/mcp":
         req.scope["path"] = "/mcp/"
     return await next_call(req)
@@ -158,73 +174,6 @@ def state():
     except BaseException:
         db.rollback()
         raise
-
-
-def norm(a):
-    a = a.lower().strip().replace(" ", "_").rstrip("s")
-    return {
-        "milk": "dairy",
-        "nut": "tree_nut",
-        "groundnut": "peanut",
-        "wheat": "gluten",
-        "soya": "soy",
-    }.get(a, a)
-
-
-def safe(d, p):
-    diet = p["diet"]
-    blocked = {norm(a) for a in p["allergens"]}
-    if "tree_nut" in blocked:
-        blocked.add("peanut")
-    return (
-        (
-            diet == "nonveg"
-            or d["veg_type"] == "veg"
-            or (diet == "eggetarian" and d["veg_type"] == "egg")
-        )
-        and (diet != "jain" or d["jain_friendly"])
-        and not blocked.intersection(map(norm, d["allergens"]))
-    )
-
-
-def eta(d, p):
-    r = restaurants[d["restaurant_id"]]
-    group = [x for x in restaurants.values() if x["city"] == p["city"]]
-
-    def coord(k):
-        return p[k] if p[k] != None else sum(x[k] for x in group) / len(group)
-
-    a, b = map(math.radians, [r["lat"], coord("lat")])
-    h = (
-        math.sin((a - b) / 2) ** 2
-        + math.cos(a)
-        * math.cos(b)
-        * math.sin(math.radians(r["lng"] - coord("lng")) / 2) ** 2
-    )
-    return d["prep_minutes"] + math.ceil(3 * 12742 * math.asin(math.sqrt(min(1, h))))
-
-
-def check(ok, msg):
-    if not ok:
-        raise ValueError(msg)
-
-
-def item(d, p):
-    r = restaurants[d["restaurant_id"]]
-    check(r["city"] == p["city"] and r["is_open"], "Restaurant unavailable")
-    check(safe(d, p), "Diet or allergen conflict")
-    return dict(d, restaurant=r["name"], eta=eta(d, p))
-
-
-def cart(s):
-    items = [
-        dict(item(dishes[k], s["profile"]), quantity=q) for k, q in s["cart"].items()
-    ]
-    return dict(
-        items=items,
-        total=sum(x["quantity"] * x["price"] for x in items),
-        eta=max([x["eta"] for x in items] or [0]),
-    )
 
 
 class Dish(BaseModel):
@@ -302,18 +251,23 @@ async def search_restaurants(
     max_eta: int = 999,
     city: str = "",
     query: str = "",
+    restaurant_id: str = "",
     min_spice: int = 1,
     exclude: list[str] | None = None,
     jain: bool = False,
 ) -> Search:
-    """Open local restaurants with matching safe dishes. Query searches dish or restaurant words. ETA in minutes."""
+    """Open local restaurants with matching safe dishes. Query matches dish words or a complete restaurant name. Use restaurant_id to narrow by venue. ETA in minutes."""
     with state() as s:
         p = s["profile"]
         out = {}
+        terms = query.lower().split()
+        filters = dict(p, allergens=p["allergens"] + (exclude or []))
+
         for d in dishes.values():
             r = restaurants[d["restaurant_id"]]
             if (
-                not r["is_open"]
+                (restaurant_id and r["id"] != restaurant_id)
+                or not r["is_open"]
                 or r["city"] != p["city"]
                 or (city and city.lower() != r["city"].lower())
             ):
@@ -321,20 +275,15 @@ async def search_restaurants(
             if cuisine.lower() not in r["cuisine"].lower() or r["rating"] < min_rating:
                 continue
             if (
-                not safe(d, p)
+                not safe(d, filters)
                 or (veg and d["veg_type"] != "veg")
-                or (jain and not d["jain_friendly"])
+                or (jain and (not d["jain_friendly"] or d["veg_type"] != "veg"))
             ):
                 continue
-            if (
-                set(exclude or []) & set(d["allergens"])
-                or d["price"] > max_price
-                or d["spice_level"] < min_spice
-            ):
+            if d["price"] > max_price or d["spice_level"] < min_spice:
                 continue
-            if not all(
-                w in (d["name"] + " " + r["name"]).lower()
-                for w in query.lower().split()
+            if query.lower().strip() != r["name"].lower() and not all(
+                w in d["name"].lower() for w in terms
             ):
                 continue
             x = item(d, p)
@@ -393,7 +342,11 @@ async def preview_order() -> Preview:
         c = cart(s)
         check(c["items"], "Empty cart")
         s["preview"] = dict(
-            id=secrets.token_urlsafe(24), expires=time.time() + 300, cart=c, again=False
+            owner=session_key.get(),
+            id=secrets.token_urlsafe(24),
+            expires=time.time() + 300,
+            cart=c,
+            again=False,
         )
         return dict(
             c,
@@ -424,6 +377,7 @@ async def place_order(
         v = s["preview"]
         check(
             v
+            and v.get("owner") == session_key.get()
             and v["id"] == confirmation_id
             and v["expires"] > time.time()
             and v["cart"] == cart(s),
@@ -520,11 +474,18 @@ async def plan(t):
                 ),
             )
             res.raise_for_status()
-            return json.loads(
+            raw = json.loads(
                 res.json()["choices"][0]["message"]["tool_calls"][0]["function"][
                     "arguments"
                 ]
             )
+            from jsonschema import validate, ValidationError
+
+            try:
+                validate(raw, tool.inputSchema)
+            except ValidationError:
+                return {}
+            return {k: v for k, v in raw.items() if k in tool.inputSchema["properties"]}
     return {}
 
 
@@ -538,7 +499,8 @@ async def respond(t, call):
     with state() as s:
         p = s["profile"]
         v = s["preview"]
-        old = list(s["cart"])
+        quantities = s["cart"].copy()
+        old = list(quantities)
         last = s["orders"][-1] if s["orders"] else None
         if t not in (
             "yes",
@@ -550,7 +512,7 @@ async def respond(t, call):
         ):
             s["preview"] = None
     if t in ("yes", "yes, place it", "place it", "confirm", "haan", "yes again"):
-        if not v:
+        if not v or v.get("owner") != session_key.get() or not v.get("shown_in_chat"):
             return "What would you like to review before ordering?"
         result = await call(
             "place_order",
@@ -598,7 +560,10 @@ async def respond(t, call):
         c = await call("add_to_cart", dish_id=key or old[0], quantity=q, mode="set")
         if not c["items"]:
             return "Your cart is empty."
-    elif "usual" in t and last:
+    elif "usual" in t:
+        last = next((o for o in reversed(s["orders"]) if not o.get("cancelled")), None)
+        if not last:
+            return "No previous order yet. What would you like?"
         if old:
             return "Please clear the current cart before reordering."
         for x in last["items"]:
@@ -608,42 +573,52 @@ async def respond(t, call):
         if swap and len(old) != 1:
             return "Which single dish should I swap?"
         q = number(r"^(?:order |add |get )?(\d+)\s+", t, 2 if "for two" in t else 1)
-        if "house" in t:
-            q = 1
         if not 1 <= q <= 99:
-            q = 1
+            return "How many portions would you like, from 1 to 99?"
+        if swap:
+            q = quantities[old[0]]
         limit = number(
-            r"(?:under|below|within|budget|upto|₹)\s*₹?(\d+)",
+            r"(?:under|below|within|budget|upto|₹)\s*₹?(\d+)\b(?!\s*min)",
             t,
-            p["budget"] if q == 1 else 100000,
+            None,
         )
-        query = " ".join(
-            w
-            for w in "egg fried rice chicken paneer biryani prawn curry dosa idli salad noodles pizza burger thali chaat brownie mutton paratha dal chole".split()
-            if re.search(r"\b" + w + r"s?\b", t)
-        )
+        if limit is None:
+            limit = p["budget"] if q == 1 else 100000
+        elif not swap:
+            limit -= sum(dishes[k]["price"] * n for k, n in quantities.items())
         named = next(
             (
-                r["name"]
+                r
                 for r in restaurants.values()
                 if re.search(r"\b" + re.escape(r["name"].lower()) + r"\b", t)
             ),
             None,
         )
-        if not named and re.search(r"\bfrom .+?\d+", t):
+        food_text = t.replace(named["name"].lower(), "") if named else t
+        if swap:
+            food_text = re.split(r"\b(?:with|for|instead of)\b", food_text)[-1]
+        query = " ".join(
+            w
+            for w in "egg fried rice chicken paneer biryani prawn curry dosa idli salad noodles pizza burger thali chaat brownie mutton paratha dal chole".split()
+            if re.search(r"\b" + w + r"s?\b", food_text)
+        )
+        if not named and re.search(r"\bfrom\s+.+", t):
             return "I cannot find that restaurant. Try another one?"
         cuisine = next(
             (
                 c
                 for c in sorted({r["cuisine"] for r in restaurants.values()})
-                if c.lower().rstrip("s") in t and c != "Biryani"
+                if c.lower().rstrip("s") in food_text and c != "Biryani"
             ),
             "",
         )
-        if "light" in t:
+        if "light" in t and not cuisine:
             cuisine = "Healthy"
-        if swap:
+        if swap and "less spicy" in t and not re.search(r"\b(with|for)\b", t):
             query = ""
+        if swap and not (query or cuisine or "less spicy" in t):
+            return "Which dish should replace it?"
+
         if t in ("something nice", "something", "food", "hungry"):
             return "Which cuisine would you like?"
         if not (
@@ -696,7 +671,9 @@ async def respond(t, call):
                 )
             ],
         )
-        args["query"] = named or query or ("" if swap else args.get("query", ""))
+        args["query"] = query or ("" if swap or named else args.get("query", ""))
+        if named:
+            args["restaurant_id"] = named["id"]
         if cuisine:
             args["cuisine"] = cuisine
         matches = (await call("search_restaurants", **args))["restaurants"]
@@ -705,7 +682,16 @@ async def respond(t, call):
             for r in matches
             for x in r["matches"]
             if (not old or swap or r["id"] == dishes[old[0]]["restaurant_id"])
-            and (not swap or x["spice_level"] < dishes[old[0]]["spice_level"])
+            and (
+                not swap
+                or (
+                    x["id"] != old[0]
+                    and (
+                        "less spicy" not in t
+                        or x["spice_level"] < dishes[old[0]]["spice_level"]
+                    )
+                )
+            )
         ]
         if not options:
             return "No matching dish meets your restrictions and availability. Would you like a different dish?"
@@ -717,6 +703,10 @@ async def respond(t, call):
             mode="replace" if swap else "add",
         )
     result = await call("preview_order")
+    with state() as s:
+        if not s["preview"] or s["preview"]["id"] != result["confirmation_id"]:
+            return "Your cart changed. Please review it again."
+        s["preview"]["shown_in_chat"] = True
     lines = ", ".join(f"{i['quantity']} × {i['name']}" for i in result["items"])
     note = (
         f" Above your ₹{p['budget']} budget. Yes approves this increase."

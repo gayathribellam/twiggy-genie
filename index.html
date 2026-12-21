@@ -333,7 +333,8 @@
         $("error").textContent = e.message;
       }
     };
-    $("logout").onclick = () => {
+    $("logout").onclick = async () => {
+      try { await api("logout", {}); } catch { /* clear the local session even when offline */ }
       sessionStorage.removeItem("token");
       location.reload();
     };

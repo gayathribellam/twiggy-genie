@@ -51,22 +51,24 @@ Choose an available dish from search. Use mode set and quantity zero to remove i
 
 The integration test uses the official MCP ClientSession over an in-process HTTP transport. It checks the tool list, authentication, isolation, blocked dishes, stale confirmations, two-step approval, replay and cancellation.
 
+The other tests cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
+
 The local evaluation runs all 40 supplied requests through the chat HTTP endpoint with fresh profiles and simulated yes replies. It disables model calls. [Recorded results](results.json) cover the deterministic path only.
 
 | Metric | Local run |
 | --- | ---: |
-| Tasks passed | 35/40 (87.5%) |
+| Tasks passed | 34/40 (85%) |
 | Detected constraint violations | 0 |
-| Mean tool calls per scenario | 2.175 |
-| Mean elapsed time per scenario | 18.4 ms |
+| Mean tool calls per scenario | 2.1 |
+| Mean elapsed time per scenario | 16.8 ms |
 | Model cost | ₹0 |
 
-These are in-process measurements including cart checks and follow-up turns. The harness checks preview, placement, selected refusal or clarification outcomes, profile restrictions and specified price caps. It reuses the backend diet predicate and cannot independently certify safety or judge general conversation quality. Several scenarios repeat across cities. Hidden tests have not run.
+These are in-process measurements including cart checks and follow-up turns. The harness checks preview, placement, selected refusal or clarification outcomes, profile restrictions and specified price caps. It independently reads source records to check diets, allergens, availability and totals, verifies selected dish and quantity requirements, and compares the placed order with the preview. It cannot certify real-world safety or judge all conversation quality. Several scenarios repeat across cities. Hidden tests have not run.
 
-Cases 5, 6, 20, 29 and 34 remain unsuccessful. Pune has no paneer biryani for case 5, so the integration test exercises high-value confirmation separately. Case 6 names an absent Spice House 7. The initial parser silently picked another restaurant. It now asks for a different one, which still fails the exact-match check. Two dessert searches and a chicken biryani request returned no eligible match with the active filters.
+Cases 5, 6, 15, 20, 29 and 34 remain unsuccessful. Pune has no paneer biryani for case 5, so the integration test exercises high-value confirmation separately. Case 6 names an absent Spice House 7. The initial parser silently picked another restaurant. It now asks for a different one, which still fails the exact-match check. Two dessert searches and two chicken biryani requests returned no eligible match with the active filters.
 
 ## Deployment
 
-Build with `docker build -t twiggy .` and run with `docker run --rm -p 8000:8000 -v twiggy-state:/state twiggy`. The Dockerfile is provided for deployment and has not been built here. Use a single worker and a persistent /state volume. Configure HTTPS, host and origin filtering, and rate limits at the reverse proxy before internet exposure, especially for the open evaluation token route. The app does not currently provide public hosting.
+Build with `docker build -t twiggy .` and run with `docker run --rm -p 8000:8000 -v twiggy-state:/state twiggy`. The Dockerfile is provided for deployment and has not been built here. Use a single worker and a persistent /state volume. For remote MCP, set MCP_HOSTS to the exact public hostname (including port if present in the Host header) and MCP_ORIGINS to any required browser origins including scheme. Both accept comma-separated values. Localhost is enabled by default. Configure HTTPS, host and origin filtering, and rate limits at the reverse proxy before internet exposure, especially for the open evaluation token route. The app does not currently provide public hosting.
 
 See [architecture and walkthrough](ARCHITECTURE.md) for design decisions and limitations.

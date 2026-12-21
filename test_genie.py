@@ -1,7 +1,8 @@
 import asyncio, os, httpx
 
 os.environ["GENIE_DB"] = ":memory:"
-from server import app, dishes, restaurants
+from server import app
+from catalogue import dishes, restaurants
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
@@ -81,3 +82,103 @@ async def exercise():
         assert (await c.post("/api/tools/cancel_order", json=key)).json()[
             "status"
         ] == "CANCELLED"
+
+
+import json
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def api(monkeypatch):
+    monkeypatch.delenv("LLM_KEY", raising=False)
+    # Only the wire protocol test owns the one-shot MCP lifespan.
+    c = TestClient(app)
+    try:
+        token = c.post(
+            "/api/eval/token", json={"city": "Bengaluru", "diet": "veg"}
+        ).json()["token"]
+        c.headers["Authorization"] = "Bearer " + token
+        yield c
+    finally:
+        c.close()
+
+
+def chat(c, text):
+    return json.loads(c.post("/api/chat", json={"text": text}).text.splitlines()[-1])[
+        "reply"
+    ]
+
+
+def test_logout_and_session_bound_approval(api):
+    data = {"email": "demo@example.org", "password": "unit-test-only"}
+    first = api.post("/api/signup", json=data).json()["token"]
+    second = api.post("/api/login", json=data).json()["token"]
+    api.headers["Authorization"] = "Bearer " + first
+    assert "yes" in chat(api, "spicy under ₹300")
+    preview = api.post("/api/tools/preview_order", json={}).json()
+    assert "review" in chat(api, "yes")
+    api.headers["Authorization"] = "Bearer " + second
+    assert (
+        api.post(
+            "/api/tools/place_order",
+            json={"confirmation_id": preview["confirmation_id"]},
+        ).status_code
+        == 400
+    )
+    assert api.post("/api/logout").status_code == 200
+    assert api.get("/api/me").status_code == 401
+    api.headers["Authorization"] = "Bearer " + first
+    assert not api.get("/api/me").json()["order"]
+
+
+def test_query_uses_dish_name(api):
+    for city in ("Delhi", "Hyderabad", "Mumbai"):
+        token = api.post(
+            "/api/eval/token", json={"city": city, "diet": "nonveg"}
+        ).json()["token"]
+        api.headers["Authorization"] = "Bearer " + token
+        chat(api, "chicken biryani for two")
+        items = api.get("/api/me").json()["cart"]["items"]
+        if city == "Mumbai":
+            assert items
+        for x in items:
+            assert "chicken" in x["name"].lower() and "biryani" in x["name"].lower()
+            assert x["quantity"] == 2
+
+
+def test_chat_update_and_expiry(api, monkeypatch):
+    import server
+
+    assert "yes" in chat(api, "spicy under ₹300")
+    chat(api, "make it two")
+    before = api.get("/api/me").json()["cart"]
+    assert before["items"][0]["quantity"] == 2
+    now = server.time.time()
+    monkeypatch.setattr(server.time, "time", lambda: now + 301)
+    assert "expired" in chat(api, "yes")
+    assert api.get("/api/me").json()["order"] is None
+
+
+def test_exclusions_and_descriptions(api):
+    with open("data/restaurants.json") as f:
+        original = json.load(f)
+    assert any("ignore" in r["description"].lower() for r in original)
+    assert all("description" not in r for r in restaurants.values())
+    result = api.post(
+        "/api/tools/search_restaurants", json={"exclude": ["milk", "peanuts"]}
+    ).json()
+    assert result["restaurants"]
+    assert all(
+        not {"dairy", "peanut"}.intersection(x["allergens"])
+        for r in result["restaurants"]
+        for x in r["matches"]
+    )
+
+
+def test_constraints_across_cart(api):
+    chat(api, "spicy under ₹300")
+    before = api.get("/api/me").json()["cart"]
+    chat(api, "add something under ₹300")
+    after = api.get("/api/me").json()["cart"]
+    assert before["items"] and before["total"] <= after["total"] <= 300
