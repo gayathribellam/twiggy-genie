@@ -287,7 +287,7 @@ async def search_restaurants(
     city: str = "",
     query: str = "",
     restaurant_id: str = "",
-    min_spice: int = 1,
+    min_spice: int = 0,
     exclude: list[str] | None = None,
     jain: bool = False,
 ) -> Search:
@@ -763,7 +763,7 @@ async def respond(t, call, emit):
         not t.startswith(direct)
         and not (missing and "whatever" in t)
         and t not in ("review", "checkout", "view cart", "show cart", "order now")
-        and "usual" not in t
+        and not re.search(r"\busual\b", t)
     ):
         intent = await planner.plan(
             t,
@@ -893,7 +893,11 @@ async def respond(t, call, emit):
         c = await call("add_to_cart", dish_id=key, quantity=q, mode="set")
         if not c["items"]:
             return "Your cart is empty."
-    elif "usual" in t:
+    elif re.search(r"\busual\b", t):
+        if not re.fullmatch(
+            r"(?:(?:order|reorder|get|repeat) )?(?:my |the )?usual(?: please)?", t
+        ):
+            return "I can repeat your usual unchanged. Which dish should I search for with your new preferences?"
         last = next((o for o in reversed(s["orders"]) if not o.get("cancelled")), None)
         if not last:
             return "No previous order yet. What would you like?"
@@ -1028,6 +1032,9 @@ async def respond(t, call, emit):
                     "spicy",
                     "teekha",
                     "mild",
+                    "no spice",
+                    "zero spice",
+                    "spice-free",
                     "lunch",
                     "dinner",
                     "recommend",
@@ -1047,14 +1054,16 @@ async def respond(t, call, emit):
                 r"\b(?:mild|not spicy|non[- ]spicy|less spicy|no spice|kam teekha)\b", t
             )
         )
-        if mild and not swap:
+        if re.search(r"\b(?:no spice|zero spice|spice[- ]free)\b", t):
+            intent.update(min_spice=0, max_spice=0)
+        elif mild and not swap:
             intent["max_spice"] = min(2, intent.get("max_spice", 5))
         args.update(
             max_price=min(args.get("max_price") or 100000, limit // q),
             max_eta=number(r"(\d+)\s*min", t, args.get("max_eta") or 999),
             min_spice=4
             if ("spicy" in t or "teekha" in t) and not swap and not mild
-            else intent.get("min_spice", 1),
+            else intent.get("min_spice", 0),
             veg=bool(
                 re.search(
                     r"\bveg(?:etarian)?\b", re.sub(r"\bnon[ -]veg(?:etarian)?\b", "", t)

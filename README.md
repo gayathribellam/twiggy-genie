@@ -1,5 +1,9 @@
 # Twiggy Genie
 
+[Open Genie](https://twiggy-genie-gayathri.onrender.com) · [API documentation](https://twiggy-genie-gayathri.onrender.com/docs) · [Health](https://twiggy-genie-gayathri.onrender.com/healthz)
+
+Use Streamable HTTP at `https://twiggy-genie-gayathri.onrender.com/mcp` with a bearer token from `POST https://twiggy-genie-gayathri.onrender.com/api/eval/token`. Allow about a minute for free hosting to wake up.
+
 Order simulated meals through a web chat or a Streamable HTTP MCP client. The India AI Open Round 2 catalogue contains 120 restaurants and 3,000 dishes across six cities. No payments or real deliveries occur.
 
 ![Twiggy Genie desktop catalogue](docs/wide.jpg)
@@ -26,7 +30,7 @@ python -m venv .venv
 .venv\Scripts\python -m uvicorn server:app --port 8000
 ```
 
-Open [Genie](http://127.0.0.1:8000). Create a Bengaluru vegetarian profile with a peanut restriction. Try “spicy under ₹300”, “make it two”, “yes”, then “track my order”. Review the new total before accepting a budget increase. Use “cancel order” before dispatch. If several orders are active, specify “cancel order #” followed by the ID shown under Orders. Use “track order #” with the same ID to check one particular order. “My usual” repeats the latest order for review.
+Open [Genie](http://127.0.0.1:8000). Create a Bengaluru vegetarian profile with a peanut restriction. Try “spicy under ₹300”, “make it two”, “yes”, then “track my order”. Review the new total before accepting a budget increase. Use “cancel order” before dispatch. If several orders are active, specify “cancel order #” followed by the ID shown under Orders. Use “track order #” with the same ID to check one particular order. “My usual” repeats the latest non-cancelled order for review. If you add new restrictions to a repeat request, Genie asks for clarification before changing the cart.
 
 ## Gemini setup
 
@@ -77,7 +81,7 @@ Choose an available dish from search. Use mode set and quantity zero to remove i
 
 The integration test uses the official MCP ClientSession over an in-process HTTP transport. It checks the tool list, authentication, isolation, blocked dishes, stale confirmations, two-step approval, replay and cancellation.
 
-The suite has 29 tests, including offer selection, refusal, expiry, cross-user isolation, budget revision and swaps. Other checks cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
+The suite has 31 tests, including offer selection, refusal, expiry, cross-user isolation, budget revision and swaps. Other checks cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
 
 The local evaluation runs all 40 supplied requests through the chat HTTP endpoint with fresh profiles and simulated yes replies. It disables model calls. [Recorded results](results.json) cover the deterministic path only.
 
@@ -86,7 +90,7 @@ The local evaluation runs all 40 supplied requests through the chat HTTP endpoin
 | Tasks passed | 34/40 (85%) |
 | Detected constraint violations | 0 |
 | Mean tool calls per scenario | 3.05 |
-| Mean elapsed time per scenario | 82.2 ms |
+| Mean elapsed time per scenario | 37.1 ms |
 | Model cost | ₹0 |
 
 These are in-process measurements including cart checks and follow-up turns. The harness checks preview, placement, selected refusal or clarification outcomes, profile restrictions and specified price caps. It independently reads source records to check diets, allergens, availability and totals, verifies selected dish and quantity requirements, and compares the placed order with the preview. It cannot certify real-world safety or judge all conversation quality. Several scenarios repeat across cities. Hidden tests have not run.

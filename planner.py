@@ -35,8 +35,8 @@ class Meal(BaseModel):
         0, ge=0, description="Explicit rupee cap for whole order, zero if absent."
     )
     max_eta: int = Field(0, ge=0)
-    min_spice: int = Field(1, ge=1, le=5)
-    max_spice: int = Field(5, ge=1, le=5)
+    min_spice: int = Field(0, ge=0, le=5)
+    max_spice: int = Field(5, ge=0, le=5)
     veg: bool = False
     jain: bool = False
     exclude: list[str] = Field(

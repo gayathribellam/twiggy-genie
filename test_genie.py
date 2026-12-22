@@ -553,3 +553,21 @@ def test_health_and_transaction_rollback(api):
         ).fetchone()
         is None
     )
+
+
+def test_zero_spice_search_and_checkout(api):
+    results = api.post("/api/tools/search_restaurants", json={}).json()["restaurants"]
+    assert any(d["spice_level"] == 0 for r in results for d in r["matches"])
+    assert "yes" in chat(api, "vegetarian with no spice")
+    assert (
+        api.post("/api/tools/view_cart", json={}).json()["items"][0]["spice_level"] == 0
+    )
+
+
+def test_usual_with_new_constraints_requires_clarification(api):
+    assert "yes" in chat(api, "spicy under ₹300")
+    assert "Placed" in chat(api, "yes")
+    assert "?" in chat(api, "my usual without dairy under ₹10")
+    assert not api.post("/api/tools/view_cart", json={}).json()["items"]
+    assert "yes" in chat(api, "my usual")
+    assert len(api.get("/api/me").json()["orders"]) == 1
