@@ -81,7 +81,7 @@ Choose an available dish from search. Use mode set and quantity zero to remove i
 
 The integration test uses the official MCP ClientSession over an in-process HTTP transport. It checks the tool list, authentication, isolation, blocked dishes, stale confirmations, two-step approval, replay and cancellation.
 
-The suite has 31 tests, including offer selection, refusal, expiry, cross-user isolation, budget revision and swaps. Other checks cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
+The suite has 73 tests, including offer selection, refusal, expiry, cross-user isolation, budget revision and swaps. The boundary tests compare all 3,000 records against 36 combinations of diet and excluded allergens, cover all six cities, check every closed venue, and submit ten concurrent attempts on one approval. The API requires integer quantities and boolean approval flags. Chat carries explicit price limits, diet, exclusions and deadlines into replacement searches. Other checks cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
 
 The local evaluation runs all 40 supplied requests through the chat HTTP endpoint with fresh profiles and simulated yes replies. It disables model calls. [Recorded results](results.json) cover the deterministic path only.
 

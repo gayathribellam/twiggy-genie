@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool, StrictInt
 
 import planner
 from catalogue import cart, check, cities, dishes, item, norm, restaurants, safe
@@ -343,11 +343,14 @@ async def get_menu(restaurant_id: str) -> Menu:
 
 @mcp.tool()
 async def add_to_cart(
-    dish_id: str, quantity: int = 1, mode: Literal["add", "set", "replace"] = "add"
+    dish_id: str,
+    quantity: StrictInt = 1,
+    mode: Literal["add", "set", "replace"] = "add",
 ) -> Cart:
     """Add, set quantity (zero removes), or replace the entire cart."""
     with state() as s:
         check(dish_id in dishes and 0 <= quantity <= 99, "Invalid item or quantity")
+        check(quantity > 0 or mode == "set", "Only set mode can remove an item")
         c = {} if mode == "replace" else s["cart"]
         n = quantity + (c.get(dish_id, 0) if mode == "add" else 0)
         check(n <= 99, "Maximum 99")
@@ -361,6 +364,7 @@ async def add_to_cart(
         )
         if not c or mode == "replace":
             s.pop("cart_limit", None)
+            s.pop("cart_rules", None)
         s.update(cart=c, preview=None, offer=None)
         return cart(s)
 
@@ -414,7 +418,9 @@ def status(o):
 
 @mcp.tool()
 async def place_order(
-    confirmation_id: str, approve_budget: bool = False, confirm_again: bool = False
+    confirmation_id: str,
+    approve_budget: StrictBool = False,
+    confirm_again: StrictBool = False,
 ) -> Placement:
     """Only after yes. Explicit budget approval required over budget. Ask again if second confirmation requested."""
     with state() as s:
@@ -437,6 +443,7 @@ async def place_order(
             return dict(v["cart"], second_confirmation_required=True)
         o = dict(v["cart"], order_id=secrets.token_hex(6), created=time.time())
         s["orders"].append(o)
+        s.pop("cart_rules", None)
         s.pop("cart_limit", None)
         s.update(cart={}, preview=None)
         return status(o)
@@ -606,6 +613,7 @@ async def suggest(
             "owner": session_key.get(),
             "expires": time.time() + 300,
             "choices": choices,
+            "filters": filters,
             "cap": cap,
             "quantity": q,
             "swap": swap,
@@ -656,6 +664,9 @@ async def respond(t, call, emit):
             offer = None
         v = s["preview"]
         quantities = s["cart"].copy()
+        previous_limit = s.get("cart_limit")
+        rules = s.get("cart_rules", {})
+        new_rules = None
         old = list(quantities)
         last = s["orders"][-1] if s["orders"] else None
         if t not in (
@@ -730,6 +741,7 @@ async def respond(t, call, emit):
         if not 1 <= n <= len(offer["choices"]):
             return "Please select a listed option number."
         cap = offer.get("cap")
+        new_rules = offer.get("filters")
         choice = offer["choices"][n - 1]
         if item(dishes[choice["id"]], p) != choice:
             return "That option changed. Please search again."
@@ -934,6 +946,8 @@ async def respond(t, call, emit):
                 if limit is None
                 else min(limit, intent["max_total"])
             )
+        if limit is None:
+            limit = previous_limit
         cap = limit
         if limit is None:
             limit = p["budget"] if q == 1 else 100000
@@ -1073,6 +1087,12 @@ async def respond(t, call, emit):
             jain="jain" in t or args.get("jain", False),
             exclude=list(args.get("exclude") or []) + requested_exclusions(t),
         )
+        # Preserve explicit dietary exclusions and delivery deadlines across edits.
+        for flag in ("veg", "jain"):
+            args[flag] = args[flag] or rules.get(flag, False)
+        args["exclude"] = sorted(set(args["exclude"] + rules.get("exclude", [])))
+        args["max_eta"] = min(args["max_eta"], rules.get("max_eta", 999))
+        new_rules = args
         args["query"] = query
         if named:
             args["restaurant_id"] = named["id"]
@@ -1124,9 +1144,16 @@ async def respond(t, call, emit):
             quantity=q,
             mode="replace" if swap else "add",
         )
-    if cap is not None:
+    if cap is not None or new_rules is not None:
         with state() as current:
-            current["cart_limit"] = cap
+            if cap is not None:
+                current["cart_limit"] = cap
+            if new_rules is not None:
+                current["cart_rules"] = {
+                    k: new_rules[k]
+                    for k in ("veg", "jain", "exclude", "max_eta")
+                    if k in new_rules
+                }
     result = await call("preview_order")
     with state() as s:
         if not s["preview"] or s["preview"]["id"] != result["confirmation_id"]:
