@@ -92,7 +92,9 @@ async def plan(text, cart, emit):
     info = {"model": MODEL, "tokens": None}
     try:
         async with httpx.AsyncClient(timeout=20) as client:
-            for attempt in range(2):
+            # Retry only the read-only interpretation step. Never replay commerce tools.
+            delays = (1, 3)
+            for attempt in range(len(delays) + 1):
                 info["attempts"] = attempt + 1
                 response = await client.post(
                     ENDPOINT,
@@ -102,9 +104,12 @@ async def plan(text, cart, emit):
                     },
                     json=payload(text, cart),
                 )
-                if response.status_code not in (502, 503, 504) or attempt:
+                if response.status_code not in (502, 503, 504) or attempt == len(
+                    delays
+                ):
                     break
-                await asyncio.sleep(1)
+                info.setdefault("retry_statuses", []).append(response.status_code)
+                await asyncio.sleep(delays[attempt])
         response.raise_for_status()
         data = response.json()
         info["tokens"] = data.get("usage", {}).get("total_tokens")

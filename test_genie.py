@@ -571,3 +571,54 @@ def test_usual_with_new_constraints_requires_clarification(api):
     assert not api.post("/api/tools/view_cart", json={}).json()["items"]
     assert "yes" in chat(api, "my usual")
     assert len(api.get("/api/me").json()["orders"]) == 1
+
+
+@pytest.mark.parametrize("statuses", [(503, 503, 200), (503, 503, 503), (429,)])
+def test_planner_retry_boundaries(api, monkeypatch, statuses):
+    import types
+
+    import planner
+
+    monkeypatch.setenv("GENIE_OFFLINE", "0")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-only")
+    attempts = []
+    pauses = []
+
+    async def pause(seconds):
+        pauses.append(seconds)
+
+    async def simulate(self, url, **kwargs):
+        status = statuses[len(attempts)]
+        attempts.append(status)
+        output = {
+            "name": "plan_meal",
+            "arguments": json.dumps({"action": "search", "query": "dosa"}),
+        }
+        return httpx.Response(
+            status,
+            request=httpx.Request("POST", url),
+            json={"choices": [{"message": {"tool_calls": [{"function": output}]}}]},
+        )
+
+    monkeypatch.setattr(planner, "asyncio", types.SimpleNamespace(sleep=pause))
+    monkeypatch.setattr(httpx.AsyncClient, "post", simulate)
+    trace = events_for(api, "dosa")
+    assert attempts == list(statuses)
+    assert pauses == [1, 3][: len(statuses) - 1]
+    assert trace[0]["attempts"] == len(statuses)
+    assert trace[0].get("retry_statuses", []) == list(statuses[:-1])
+    tools = [e["tool"] for e in trace if "tool" in e]
+    state = api.get("/api/me").json()
+    assert not state["orders"]
+    if statuses[-1] == 200:
+        assert tools == ["search_restaurants", "add_to_cart", "preview_order"]
+        assert (
+            len(state["cart"]["items"]) == 1
+            and state["cart"]["items"][0]["quantity"] == 1
+        )
+        assert "Placed order" in chat(api, "yes")
+        assert len(api.get("/api/me").json()["orders"]) == 1
+        assert len(attempts) == 3
+    else:
+        assert not tools and not state["cart"]["items"]
+        assert trace[0]["status"] == str(statuses[-1])
