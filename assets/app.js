@@ -134,6 +134,7 @@ function auth(mode = "login", next = () => {}) {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(e.target));
     if (signup) {
+      data.budget = Number(data.budget);
       data.allergens = data.allergens
         .split(",")
         .map((a) => a.trim())

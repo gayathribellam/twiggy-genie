@@ -72,7 +72,7 @@ class Profile(BaseModel):
     diet: Literal["veg", "jain", "eggetarian", "nonveg"] = "veg"
     allergens: list[str] = Field(default_factory=list)
     city: str = "Bengaluru"
-    budget: int = Field(500, gt=0)
+    budget: StrictInt = Field(500, gt=0)
     address: str = ""
     lat: float | None = Field(None, ge=-90, le=90)
     lng: float | None = Field(None, ge=-180, le=180)
