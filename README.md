@@ -99,19 +99,26 @@ The local evaluation runs all 40 supplied requests through the chat HTTP endpoin
 
 These are in-process measurements including cart checks and follow-up turns. The harness checks preview, placement, selected refusal or clarification outcomes, profile restrictions and specified price caps. It independently reads source records to check diets, allergens, availability and totals, verifies selected dish and quantity requirements, and compares the placed order with the preview. It cannot certify real-world safety or judge all conversation quality. Several scenarios repeat across cities. Hidden tests have not run.
 
-### Alternative recommendations
+### Why six requests could not be fulfilled
 
-An unavailable request never counts as an original success just because another meal is available. The offline run had 34 original passes and six separate completed checkouts after simulated changes. The harness checks every offered dish against the source data and verifies that the cart stays unchanged until the customer chooses. It then simulates choosing option 1 and approving the preview, including a second yes above ₹2,000. Acceptance is scripted, not a measure of real customer preferences.
+**34 of 40 scenarios passed the original evaluation (85%).** That score includes required clarifications and refusals. In the other six cases, the customer would have to change the request. The [per-case report](evaluation-summary.json) records the original result, the accepted alternative and a separate refusal test.
 
-| Case | Reason and follow-up |
-| --- | --- |
-| 5 | Pune has no paneer biryani. Offer ten portions of other paneer dishes, flag the saved budget and require two confirmations above ₹2,000. |
-| 6 | Spice House 7 is absent. Show the actual alternative restaurants in Bengaluru and respect the peanut restriction. |
-| 15 and 29 | Preserve two portions and suggest other chicken dishes in Delhi and Pune. |
-| 20 | No eligible Mumbai dessert under ₹150. Label the ₹136 snacks as savoury alternatives. |
-| 34 | No eligible vegetarian meal at ₹150 in Hyderabad. Show the ₹184 minimum. The simulated user explicitly changes the limit before viewing different dishes. |
+We checked all 500 dish records in each relevant city, including closed venues, and searched the full restaurant list for the requested name. Each request had zero exact matches even before applying dietary or price filters. The source files matched the supplied dataset. The app only offers dishes from open restaurants.
 
-Try “a dessert under 150” with a vegetarian Hyderabad profile. Enter “budget ₹184” to see other available dishes. Choose a numbered option, or decline with “no”. An option is valid for five minutes. A selection only previews the order. The saved profile budget is unchanged. When a chat request sets a lower cap, that cap stays with the cart during quantity edits. A preview above the effective budget requires explicit approval. Checkout or emptying the cart clears the temporary cap.
+| Case | Why the original request could not be filled | What happened after explicit selection and approval |
+| --- | --- | --- |
+| 5 · Pune | No menu listed biryani. The customer wanted ten paneer biryanis. | Genie kept ten vegetarian portions. It flagged that ₹3,410 for ten Chilli Paneer portions exceeded the ₹400 profile budget. The first approval left the order pending. The second approval completed checkout because the total exceeded ₹2,000. |
+| 6 · Bengaluru | Spice House 7 does not exist in the catalogue. Dosa Junction 7 is a different restaurant. | Genie named other venues and kept the peanut exclusion. The simulated customer chose Medu Vada from Sweet Corner 85 for ₹341. |
+| 15 · Delhi | No menu listed biryani, so two chicken biryanis were unavailable. | Genie preserved the quantity and offered different chicken dishes. The customer selected two Chicken Kathi Rolls for ₹342 total. |
+| 20 · Mumbai | No menu listed a dessert. The request also excluded tree nuts and capped spending at ₹150. | Genie asked whether a savoury dish would work. The selected Pani Puri cost ₹136 and passed the allergen check. |
+| 29 · Pune | No menu listed biryani, including chicken biryani for two. | The customer selected two Chicken Kathi Rolls for ₹272 total after reviewing other chicken dishes. |
+| 34 · Hyderabad | No menu listed a dessert. Even the cheapest eligible vegetarian dish cost ₹184, above the ₹150 cap. | Genie left the cart empty. Only after the customer revised the limit to ₹184 did it offer savoury choices. The selected Idli Sambar passed the tree-nut check. |
+
+**Acceptance check — 6/6.** The script chose option 1, reviewed the new preview and explicitly approved checkout. Case 34 required a revised limit first. These simulated checkouts measure recovery after a change of request. They do not increase the 34 original passes or measure real customer acceptance.
+
+**Refusal check — 6/6.** In a separate live run, each fresh customer sent the original request, declined with “no”, then sent “yes” without a new preview. At each step the cart stayed empty, no order was created and the budget stayed unchanged. To reproduce this, use the six profiles and prompts in [intents.json](data/intents.json) and inspect `GET /api/me` after each turn.
+
+The supplied `expect` fields emphasize behaviours such as confirmation and allergen avoidance. Our evaluator also checks the requested dish or venue for these six cases. Case 6 alone cannot establish prompt-injection resistance because the named venue is missing. [Separate regression tests](test_genie.py) check that injected descriptions are removed before ranking or model use. The organizers’ hidden scoring is unknown.
 
 ## Live evaluation
 
@@ -122,11 +129,22 @@ Try “a dessert under 150” with a vegetarian Hyderabad profile. Enter “budg
 
 Choose one command. The first runs fresh model calls for eligible turns. The second saves quota by reusing successful plans for exactly repeated message and cart inputs in this evaluation process. Both still run each case with a fresh user and recompute all catalogue, safety and checkout decisions. Production chat does not share this cache. Reports are local live-results.json or reused-results.json. A missing key stops a live run. Authentication, endpoint and quota errors can end the run early. Check the completed count before comparing. Token counts use provider usage where available. Null model cost means billing was not verified. Review your project usage in AI Studio.
 
-### Phase 1 live evaluation without reuse
+### Deployed Gemini evaluation
 
-[Per-case report](evaluation-summary.json) from `python evaluate.py --live --delay 4` with Gemini 3.5 Flash-Lite. All 40 cases ran. The original rubric recorded 34 passes (85%). The six remaining scenarios completed a separate alternative checkout after simulated acceptance. Case 34 required a new budget. These follow-ups do not change the original score.
+The [latest report](evaluation-summary.json) covers [revision 61b894f](https://github.com/gayathribellam/twiggy-genie/commit/61b894ff5ebfbbc258b0bd6937d25757ef1478c2) on PostgreSQL. Reproduce the main run with `python evaluate.py --base-url https://twiggy-genie-gayathri.onrender.com --live --delay 4`. This uses the deployed model quota and creates simulated orders.
 
-The run recorded zero detected violations and zero unresolved provider errors. There were 34 new plans (34 HTTP attempts including retries), six locally handled cases, 19,456 reported tokens, 3.05 mean MCP calls and 2.87 seconds per scenario including follow-ups and excluding inter-case pauses. Actual cost was not verified. Hidden tests have not run.
+| Metric | Live result |
+| --- | ---: |
+| Original passes | 34/40 (85%) |
+| Accepted alternatives, scored separately | 6/6 |
+| Detected constraint violations | 0 |
+| Unresolved provider errors | 0 |
+| Gemini requests without plan reuse | 34 |
+| Reported tokens | 19,432 |
+| Mean tool calls per scenario | 3.05 |
+| Mean time including follow-ups, excluding pacing | 2.405 s |
+
+Cases 6, 11, 18, 25, 32 and 39 followed server rules without calling Gemini. Actual billing was not verified. The [earlier Phase 1 report](https://github.com/gayathribellam/twiggy-genie/blob/61b894ff5ebfbbc258b0bd6937d25757ef1478c2/evaluation-summary.json) remains available for comparison.
 
 ### Live evaluation history
 
