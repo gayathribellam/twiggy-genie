@@ -86,3 +86,9 @@ Voice transcription populates a text field and never submits it automatically. T
 The browser displays confirmation buttons only when the server emits a structured checkout event. A clarification returned by the model cannot trigger these controls just by mentioning a phrase such as “Reply yes or no”. The backend independently validates the preview and approval. During a model request, a second client can modify the cart. Before using the plan, the server rechecks the cart and pending preview or offer and asks for a fresh review if they conflict. This is a guard for the model wait, not a transaction spanning the whole conversation.
 
 The effective approval threshold is the lower of the profile budget and any explicit cart limit. Quantity edits retain the limit. An empty cart or completed order clears it. A cancellation must name an eligible owned order, or resolve unambiguously to a single cancellable order in chat. The MCP cancellation tool always requires the ID.
+
+## Grounding and response time
+
+The chat route handles a small set of simple price searches and vague requests locally. For requests that need Gemini, the planner reuses HTTP connections and limits the entire planning attempt, including retries, to 14 seconds. This deadline excludes hosting startup, database work and network time between the user and the app.
+
+The server checks model suggestions against request words and known aliases, prefers full catalogue dish names over partial matches, and asks for clarification when a proposed change lacks support. The server supplies clarification text so model output cannot falsely announce a completed order. Read-only operations still lock the user state for consistency but skip the database update when the serialized state is unchanged.

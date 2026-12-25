@@ -3,6 +3,8 @@
 import asyncio
 import json
 import os
+from asyncio import timeout
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -86,12 +88,37 @@ Omit unspecified filters. Do not infer allergies. Do not invent dishes or budget
     }
 
 
+PLAN_TIMEOUT = 14
+_client = None
+
+
+@asynccontextmanager
+async def connection_pool():
+    """One connection pool per app lifespan, closed on shutdown."""
+    global _client
+    async with httpx.AsyncClient(timeout=10) as client:
+        _client = client
+        try:
+            yield
+        finally:
+            _client = None
+
+
+@asynccontextmanager
+async def model_client():
+    if _client is not None:
+        yield _client
+    else:
+        async with httpx.AsyncClient(timeout=10) as client:
+            yield client
+
+
 async def plan(text, cart, emit):
     if not enabled():
         return {}
     info = {"model": MODEL, "tokens": None}
     try:
-        async with httpx.AsyncClient(timeout=20) as client:
+        async with timeout(PLAN_TIMEOUT), model_client() as client:
             # Retry only the read-only interpretation step. Never replay commerce tools.
             delays = (1, 3)
             for attempt in range(len(delays) + 1):
@@ -124,6 +151,9 @@ async def plan(text, cart, emit):
             raise ValueError("missing quantity")
         await emit(dict(**info, status="ok"))
         return result.model_dump()
+    except (TimeoutError, httpx.TimeoutException):
+        await emit(dict(**info, status="timeout"))
+        return {"action": "error"}
     except (
         httpx.HTTPError,
         ValueError,

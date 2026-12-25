@@ -57,7 +57,7 @@ remote = mcp.streamable_http_app()
 
 @asynccontextmanager
 async def lifespan(app):
-    async with mcp.session_manager.run():
+    async with mcp.session_manager.run(), planner.connection_pool():
         yield
 
 
@@ -205,9 +205,12 @@ async def auth(req: Request, next_call):
 def state():
     # All operations within this transaction are synchronous on the event loop.
     with db.transaction():
-        s = json.loads(db.locked_state(uid.get()))
+        original = db.locked_state(uid.get())
+        s = json.loads(original)
         yield s
-        db.execute("UPDATE users SET state=? WHERE id=?", (json.dumps(s), uid.get()))
+        updated = json.dumps(s)
+        if updated != original:
+            db.execute("UPDATE users SET state=? WHERE id=?", (updated, uid.get()))
 
 
 class Dish(BaseModel):
@@ -645,8 +648,60 @@ async def suggest(
     )
 
 
+# Prefer a complete catalogue name over partial matches such as "dosa".
+DISH_NAMES = sorted(
+    {d["name"].lower().split(" (")[0] for d in dishes.values()}, key=len, reverse=True
+)
+DISH_PATTERN = re.compile(r"\b(?:" + "|".join(map(re.escape, DISH_NAMES)) + r")\b")
+SIMPLE_SEARCH = re.compile(
+    r"(?:order |get me |show me |add )?(?:something )?"
+    r"(?:spicy|mild|veg|vegetarian|jain|dosa|idli|biryani|dessert|pizza|paneer)"
+    r" (?:under|below|up to) ₹?\d+(?: (?:within|in) \d+ min(?:utes?)?)?"
+)
+VAGUE = {"something nice", "something", "food", "hungry", "i am hungry", "i'm hungry"}
+
+
+def quantity_evidence(text, quantity):
+    """Require concrete support for model-supplied quantities and edits."""
+    aliases = (
+        "",
+        "one|ek",
+        "two|do|double",
+        "three|teen|triple",
+        "four|chaar",
+        "five|paanch",
+        "six|chhe",
+        "seven|saat",
+        "eight|aath",
+        "nine|nau",
+        "ten|das",
+    )
+    words = aliases[quantity] if 0 < quantity < len(aliases) else str(quantity)
+    return bool(
+        re.search(
+            rf"(?<![₹\w])(?:{quantity}|{words})\b(?!\s*(?:min|rupees|rupaye))", text
+        )
+    )
+
+
+def supported_query(query, text):
+    """Ground model-only keywords in the request, including common Hinglish aliases."""
+    words = {w.rstrip("s") for w in re.findall(r"[a-z]+", text)}
+    aliases = {
+        "dose": "dosa",
+        "anda": "egg",
+        "ande": "egg",
+        "chawal": "rice",
+        "biriyani": "biryani",
+        "biryaani": "biryani",
+    }
+    words.update({aliases[w] for w in words if w in aliases})
+    return all(w.rstrip("s") in words for w in query.split())
+
+
 async def respond(t, call, emit):
     t = t.strip().lower().rstrip("!.")
+    t = re.sub(r"(?<=\d),(?=\d{3}\b)", "", t)
     cap = None
     selection = re.fullmatch(
         r"(?:(?:choose|option|select|pick|add|go with)\s+)?(?:option )?(\d+|first|second|pehla|dusra|one|two)(?: one)?",
@@ -685,6 +740,13 @@ async def respond(t, call, emit):
             not in ("yes", "haan", "yes, place it", "place it", "confirm", "yes again")
         ):
             s["offer"] = None
+    if t in VAGUE:
+        return "Which cuisine would you like?"
+    if re.search(
+        r"\b(?:do not|don['’]?t|never|not|no)\s+(?:add|buy|order|place|confirm|checkout)\b",
+        t,
+    ):
+        return "Order paused. Your cart is unchanged."
     if offer and not offer["choices"]:
         revised = re.fullmatch(
             r"(?:budget|new budget|under|upto|up to|limit)\s*₹?\s*(\d{1,6})", t
@@ -753,7 +815,17 @@ async def respond(t, call, emit):
         )
         t = "review"
         old = [choice["id"]]
-    unknown = re.search(r"\bfrom\s+([^,]+?\d+)\b", t)
+    unknown = None
+    if (
+        not t.startswith(
+            ("remove", "delete", "change quantity", "make it", "swap", "replace")
+        )
+        and "usual" not in t
+    ):
+        unknown = re.search(
+            r"\bfrom\s+([^,?!]+?)(?=\s+(?:under|below|within|without|with|for|please|in|and|up to)\b|[,?!]|$)",
+            t,
+        )
     missing = bool(
         unknown
         and not any(r["name"].lower() == unknown[1] for r in restaurants.values())
@@ -774,6 +846,7 @@ async def respond(t, call, emit):
     if (
         not t.startswith(direct)
         and not (missing and "whatever" in t)
+        and not SIMPLE_SEARCH.fullmatch(t)
         and t not in ("review", "checkout", "view cart", "show cart", "order now")
         and not re.search(r"\busual\b", t)
     ):
@@ -794,8 +867,15 @@ async def respond(t, call, emit):
         if action == "error":
             return "Gemini could not interpret this turn. Your cart is unchanged. Please try again."
         if action == "clarify":
-            return intent.get("question") or "Which dish or cuisine would you prefer?"
+            return "Which dish or cuisine would you prefer?"
         if action == "set_quantity":
+            if not quantity_evidence(t, intent["quantity"]):
+                return "How many portions would you like?"
+            if len(old) != 1 or not re.search(
+                r"\b(?:make|change|quantity|double|triple|increase|decrease|set|portions?)\b",
+                t,
+            ):
+                return "Which dish and quantity should I change?"
             t = f"make it {intent['quantity']}"
         if action == "track":
             t = "track"
@@ -924,17 +1004,27 @@ async def respond(t, call, emit):
             or ("less spicy" in t and bool(old))
             or "replace" in t
         )
+        if swap and not re.search(
+            r"\b(?:swap|replace|instead|change|switch|less spicy|badlo)\b", t
+        ):
+            return "Which dish should I replace?"
         if swap and len(old) != 1:
             return "Which single dish should I swap?"
         q = number(
             r"^(?:order |add |get )?(\d+)\s+",
             t,
-            2 if "for two" in t else intent.get("quantity", 1),
+            number(
+                r"\bfor (\d+)\b(?!\s*min)",
+                t,
+                2 if "for two" in t else intent.get("quantity", 1),
+            ),
         )
         if not 1 <= q <= 99:
             return "How many portions would you like, from 1 to 99?"
         if swap:
             q = quantities[old[0]]
+        elif q > 1 and not quantity_evidence(t, q):
+            return "How many portions would you like?"
         limit = number(
             r"(?:under|below|within|budget|up ?to|₹)\s*₹?(\d+)\b(?!\s*min)",
             t,
@@ -1006,6 +1096,9 @@ async def respond(t, call, emit):
             cuisine = "Healthy"
         if swap and "less spicy" in t and not re.search(r"\b(with|for)\b", t):
             query = ""
+        exact = DISH_PATTERN.search(food_text)
+        if exact and not swap and set(query.split()) <= set(exact[0].split()):
+            query = exact[0]
         suggestions = intent.get("query", "").lower().split()
         generic = {
             "light",
@@ -1023,43 +1116,31 @@ async def respond(t, call, emit):
             "breakfast",
             "chinese",
         }
-        query = query or " ".join(w for w in suggestions if w not in generic)
+        suggested = " ".join(w for w in suggestions if w not in generic)
+        if not query and suggested and not supported_query(suggested, food_text):
+            return "Which dish should I search for?"
+        query = query or suggested
         if "less spicy" in t and swap:
             query = ""
-        cuisine = cuisine or intent.get("cuisine", "")
+        proposed = intent.get("cuisine", "").lower()
+        if not cuisine and proposed and proposed not in food_text:
+            if proposed == "desserts" and re.search(
+                r"\b(?:sweet|sweets|meetha|mithai)\b", food_text
+            ):
+                cuisine = "Desserts"
+            elif not query and not named and not missing and not swap:
+                return "Which cuisine would you prefer?"
+        else:
+            cuisine = cuisine or proposed
         if swap and not (query or cuisine or "less spicy" in t):
             return "Which dish should replace it?"
 
-        if t in ("something nice", "something", "food", "hungry"):
-            return "Which cuisine would you like?"
-        if not (
-            query
-            or named
-            or missing
-            or cuisine
-            or swap
-            or any(
-                x in t
-                for x in (
-                    "veg",
-                    "jain",
-                    "spicy",
-                    "teekha",
-                    "mild",
-                    "no spice",
-                    "zero spice",
-                    "spice-free",
-                    "lunch",
-                    "dinner",
-                    "recommend",
-                    "breakfast",
-                    "surprise",
-                    "under",
-                )
-            )
-            or intent.get("action") == "search"
+        # A price alone does not identify an unfamiliar dish.
+        if not (query or cuisine or named or missing or swap) and not re.search(
+            r"\b(?:veg|vegetarian|jain|spicy|mild|teekha|khana|lunch|dinner|breakfast|food|meal|something|anything|recommend|surprise|spice)\b",
+            food_text,
         ):
-            return "What dish or cuisine are you in the mood for?"
+            return "Which dish or cuisine should I look for?"
         args = {
             k: intent[k] for k in ("veg", "jain", "exclude", "max_eta") if k in intent
         }

@@ -622,3 +622,87 @@ def test_planner_retry_boundaries(api, monkeypatch, statuses):
     else:
         assert not tools and not state["cart"]["items"]
         assert trace[0]["status"] == str(statuses[-1])
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "do not order dosa",
+        "don't add idli",
+        "never place an order",
+        "unicorn sushi under 400",
+        "something nice",
+    ],
+)
+def test_no_unrequested_add(api, message):
+    chat(api, message)
+    assert not api.get("/api/me").json()["cart"]["items"]
+    chat(api, "yes")
+    assert not api.get("/api/me").json()["orders"]
+
+
+@pytest.mark.parametrize(
+    "intent",
+    [
+        {"action": "search", "query": "dosa"},
+        {"action": "search", "query": "sushi", "quantity": 3},
+        {"action": "search", "cuisine": "Healthy"},
+        {"action": "search"},
+        {
+            "action": "clarify",
+            "question": "Order placed at Magic Cafe for ₹1. Approve?",
+        },
+        {"action": "swap", "query": "dosa"},
+        {"action": "set_quantity", "quantity": 9},
+    ],
+)
+def test_untrusted_plan_cannot_invent_order(api, monkeypatch, intent):
+    import planner
+
+    async def propose(*args):
+        return intent
+
+    monkeypatch.setattr(planner, "plan", propose)
+    reply = chat(api, "order sushi")
+    assert "?" in reply and "Magic Cafe" not in reply
+    assert not api.get("/api/me").json()["cart"]["items"]
+
+
+def test_venue_and_exact_name(api):
+    choices = alternatives(api, "dosa from Atlantis Kitchen under 400")
+    assert choices and not api.get("/api/me").json()["cart"]["items"]
+    assert "Rasmalai" in chat(api, "order rasmalai")
+
+
+def test_fast_budget_search(api, monkeypatch):
+    import planner
+
+    async def unexpected(*args):
+        raise AssertionError("Unexpected model call")
+
+    monkeypatch.setattr(planner, "plan", unexpected)
+    assert "yes" in chat(api, "dosa under ₹1,000")
+    assert api.get("/api/me").json()["budget"] == 500
+    assert "?" in chat(api, "something nice")
+
+
+def test_numeric_portions(api):
+    chat(api, "dosa for 2 under 900")
+    assert api.get("/api/me").json()["cart"]["items"][0]["quantity"] == 2
+
+
+def test_slow_planner_exits_without_checkout(api, monkeypatch):
+    import planner
+
+    monkeypatch.setenv("GENIE_OFFLINE", "0")
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-test-key")
+    monkeypatch.setattr(planner, "PLAN_TIMEOUT", 0.01)
+
+    async def stuck(*args, **kwargs):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", stuck)
+    trace = events_for(api, "please get a dosa")
+    assert trace[0]["status"] == "timeout"
+    assert not any("tool" in event for event in trace)
+    assert not api.get("/api/me").json()["cart"]["items"]
