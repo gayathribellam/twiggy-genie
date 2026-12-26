@@ -4,7 +4,7 @@ The browser sends chat turns to FastAPI. The agent calls FastMCP's in-process to
 
 ## State and trust
 
-The startup loader indexes the supplied JSON by original ID and discards restaurant descriptions before any ranking or model calls. Signup stores a salted scrypt password hash. A random bearer token maps to one user via a stored SHA-256 digest. SQLite locally or PostgreSQL on Render stores profile, cart, preview and order history as one JSON document per user. A synchronous transaction protects each tool mutation. Multi-tool chat turns are not atomic. Use one process for this prototype.
+The startup loader indexes the supplied JSON by original ID and discards restaurant descriptions before any ranking or model calls. Signup stores a salted scrypt password hash. A random bearer token maps to one user via a stored SHA-256 digest. SQLite locally or PostgreSQL on Neon stores profile, cart, preview and order history as one JSON document per user. A synchronous transaction protects each tool mutation. Multi-tool chat turns are not atomic. Use one process for this prototype.
 
 Only the server computes price and ETA. Travel time uses Haversine distance at an assumed 20 km/h. Without coordinates, the user's location defaults to the mean restaurant coordinates in their city. Typed addresses are stored but not geocoded. The slowest item determines cart ETA. Availability follows is_open. The simulator advances every 30 seconds when queried. The browser uses a fetch-based SSE connection while orders are active, with the bearer token in a request header. The server checks session validity and status every two seconds, sends changes and closes when all orders are terminal. The browser refreshes state and reconnects on interruptions.
 
@@ -48,7 +48,7 @@ At 3,000 static dishes, exact price comparisons and set membership are easy to i
 | .dockerignore | Limits which files enter the image build context. |
 | .gitignore | Keeps local database files, environment files and virtual environments out of version control. |
 | storage.py | Selects SQLite or PostgreSQL. A SQLite write lock or PostgreSQL row lock protects cart and confirmation updates. |
-| render.yaml | Defines a free Docker web service, private Postgres connection and health check. |
+| render.yaml | Defines a free Docker web service, external Postgres secret and lightweight liveness check. |
 | README.md | Setup, test token, MCP tool examples, metrics and deployment. |
 | ARCHITECTURE.md | This design rationale and walkthrough. |
 
@@ -92,3 +92,10 @@ The effective approval threshold is the lower of the profile budget and any expl
 The chat route handles a small set of simple price searches and vague requests locally. For requests that need Gemini, the planner reuses HTTP connections and limits the entire planning attempt, including retries, to 14 seconds. This deadline excludes hosting startup, database work and network time between the user and the app.
 
 The server checks model suggestions against request words and known aliases, prefers full catalogue dish names over partial matches, and asks for clarification when a proposed change lacks support. The server supplies clarification text so model output cannot falsely announce a completed order. Read-only operations still lock the user state for consistency but skip the database update when the serialized state is unchanged.
+
+
+## Database availability
+
+Render hosts the single application worker. It reads the direct Neon Postgres connection from the DATABASE_URL secret. After 30 seconds of inactivity, the worker probes the connection before the next statement or transaction and reconnects on a failed probe. It never retries a write or reconnects inside a transaction. A connection failure during a transaction can still surface as an error to the caller.
+
+Render uses GET /livez for frequent process checks. The scheduled GitHub Actions check uses GET /healthz to query Postgres and verify the configured planner, then requests the homepage. It does not test provider quota or place orders. Free hosting can still take time to wake.

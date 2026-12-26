@@ -706,3 +706,27 @@ def test_slow_planner_exits_without_checkout(api, monkeypatch):
     assert trace[0]["status"] == "timeout"
     assert not any("tool" in event for event in trace)
     assert not api.get("/api/me").json()["cart"]["items"]
+
+
+@pytest.mark.parametrize(
+    "request_text,excluded",
+    [
+        ("a vegetarian dinner without dairy under 350", "dairy"),
+        ("get me veg lunch without peanuts below 350", "peanut"),
+        ("a vegetarian meal without soy up to 350", "soy"),
+    ],
+)
+def test_filtered_meal_needs_no_inferred_cuisine(
+    api, monkeypatch, request_text, excluded
+):
+    import planner
+
+    async def unexpected(*args):
+        raise AssertionError("Unexpected model call")
+
+    monkeypatch.setattr(planner, "plan", unexpected)
+    assert "yes" in chat(api, request_text)
+    cart = api.get("/api/me").json()["cart"]
+    assert cart["items"] and cart["total"] <= 350
+    for item in cart["items"]:
+        assert item["veg_type"] == "veg" and excluded not in item["allergens"]

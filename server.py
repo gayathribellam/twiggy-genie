@@ -514,9 +514,12 @@ def number(pattern, t, default):
     return int(m[1]) if m else default
 
 
+ALLERGEN_PATTERN = r"(?:tree[ _-]?nuts?|nuts?|peanuts?|groundnuts?|milk|dairy|soya?|gluten|wheat|shellfish|eggs?)"
+
+
 def requested_exclusions(text):
     """Recognize catalogue allergens and common aliases, including lists."""
-    label = r"(?:tree[ _-]?nuts?|nuts?|peanuts?|groundnuts?|milk|dairy|soya?|gluten|wheat|shellfish|eggs?)"
+    label = ALLERGEN_PATTERN
     terms = []
     for m in re.finditer(
         r"\b(?:without|no|avoid|allergic to|allergy to|free of)\s+("
@@ -661,7 +664,9 @@ DISH_NAMES = sorted(
 DISH_PATTERN = re.compile(r"\b(?:" + "|".join(map(re.escape, DISH_NAMES)) + r")\b")
 SIMPLE_SEARCH = re.compile(
     r"(?:order |get me |show me |add )?(?:something )?"
-    r"(?:spicy|mild|veg|vegetarian|jain|dosa|idli|biryani|dessert|pizza|paneer)"
+    r"(?:(?:spicy|mild|veg|vegetarian|jain|dosa|idli|biryani|dessert|pizza|paneer)"
+    r"|(?:a )?(?:vegetarian|veg|jain) (?:breakfast|lunch|dinner|meal))"
+    rf"(?: without {ALLERGEN_PATTERN})?"
     r" (?:under|below|up to) ₹?\d+(?: (?:within|in) \d+ min(?:utes?)?)?"
 )
 VAGUE = {"something nice", "something", "food", "hungry", "i am hungry", "i'm hungry"}
