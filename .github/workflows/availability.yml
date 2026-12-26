@@ -1,35 +1,57 @@
 name: Check Twiggy availability
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/availability.yml']
   schedule:
-    - cron: '21 3,15 * * *'
+    # UTC. Offset the five-minute checks from the start of the hour.
+    - cron: '3-58/5 * 26-31 12 *'
+    - cron: '3-58/5 * * 1 *'
+    - cron: '21 3,15 26-31 12 *'
+    - cron: '21 3,15 * 1 *'
+
 permissions: {}
 jobs:
   check:
+    if: github.repository == 'gayathribellam/twiggy-genie'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - name: Check public app and Postgres through January 31, 2027
+      - name: Verify the public ordering page and periodically check Postgres
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
         shell: bash
         run: |
-          if [[ $(date -u +%F) > 2027-01-31 ]]; then exit 0; fi
           python3 - <<'PY'
-          import json, time, urllib.request
+          import datetime, json, os, time, urllib.request
+
           origin = "https://twiggy-genie-gayathri.onrender.com"
-          for attempt in range(3):
-              try:
-                  with urllib.request.urlopen(origin + "/healthz", timeout=80) as r:
-                      data = json.load(r)
-                  if any(data.get(k) != v for k, v in
-                         {"status":"ok", "storage":"postgres", "planner":"gemini"}.items()):
-                      raise RuntimeError("Unexpected app configuration")
-                  with urllib.request.urlopen(origin + "/", timeout=15) as r:
-                      if b"twiggy" not in r.read().lower():
-                          raise RuntimeError("Missing app page")
-                  print("Ready", data.get("revision"))
+          cutoff = datetime.datetime(2027, 2, 1, tzinfo=datetime.timezone.utc)
+          full = not os.getenv("SCHEDULE", "").startswith("3-58/5 ")
+          for attempt, delay in enumerate((0, 10, 20, 35), 1):
+              time.sleep(delay)
+              if datetime.datetime.now(datetime.timezone.utc) >= cutoff:
+                  print("Judging period ended. No more probes.")
                   break
-              except (ValueError, OSError, RuntimeError):
-                  if attempt == 2:
+              try:
+                  with urllib.request.urlopen(origin + "/", timeout=45) as r:
+                      page = r.read(256_000)
+                      if r.status != 200 or not all(marker in page for marker in (
+                          b"<title>Twiggy Genie", b"/assets/app.js", b'id="heroForm"'
+                      )):
+                          raise RuntimeError("Ordering page missing or still starting")
+                  print("Public ordering page ready on attempt", attempt)
+                  if full:
+                      with urllib.request.urlopen(origin + "/healthz", timeout=20) as r:
+                          data = json.load(r)
+                      expected = {"status":"ok", "storage":"postgres", "planner":"gemini"}
+                      if any(data.get(k) != v for k, v in expected.items()):
+                          raise RuntimeError("Unexpected app configuration")
+                      print("Database ready, Gemini configured, revision", data.get("revision"))
+                  break
+              except (ValueError, OSError, RuntimeError) as error:
+                  if attempt == 4:
                       raise
-                  time.sleep(15)
+                  print(f"::warning::Attempt {attempt} failed ({error}). Retrying.")
           PY

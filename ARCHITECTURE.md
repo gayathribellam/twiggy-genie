@@ -98,4 +98,4 @@ The server checks model suggestions against request words and known aliases, pre
 
 Render hosts the single application worker. It reads the direct Neon Postgres connection from the DATABASE_URL secret. After 30 seconds of inactivity, the worker probes the connection before the next statement or transaction and reconnects on a failed probe. It never retries a write or reconnects inside a transaction. A connection failure during a transaction can still surface as an error to the caller.
 
-Render uses GET /livez for frequent process checks. The scheduled GitHub Actions check uses GET /healthz to query Postgres and verify the configured planner, then requests the homepage. It does not test provider quota or place orders. Free hosting can still take time to wake.
+Render uses GET /livez for frequent process checks. GitHub Actions checks the public ordering page every five minutes during judging. Twice daily it also calls GET /healthz to query Postgres and verify the configured planner. Probes stop on 1 February 2027 UTC. It does not test provider quota or place orders. Free hosting can still take time to wake.
