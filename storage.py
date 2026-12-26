@@ -2,6 +2,7 @@
 
 import os
 import sqlite3
+import time
 from contextlib import contextmanager
 
 import psycopg
@@ -14,6 +15,7 @@ class Database:
         path = os.getenv("GENIE_DB", "genie.db")
         self.url = None if path == ":memory:" else os.getenv("DATABASE_URL")
         self.in_transaction = False
+        self.last_check = time.monotonic()
         if self.url:
             self.conn = self.connect()
             self.execute("""CREATE TABLE IF NOT EXISTS users(
@@ -30,19 +32,39 @@ class Database:
             """)
 
     def connect(self):
-        return psycopg.connect(self.url, autocommit=True, connect_timeout=5)
+        return psycopg.connect(
+            self.url,
+            autocommit=True,
+            connect_timeout=15,
+            keepalives_idle=30,
+            keepalives_interval=5,
+            keepalives_count=3,
+        )
+
+    def ensure_connected(self):
+        # Probe after idle time before sending any writes. Only the probe can be retried.
+        if not self.url or self.in_transaction:
+            return
+        now = time.monotonic()
+        if self.conn.closed:
+            self.conn = self.connect()
+        elif now - self.last_check >= 30:
+            try:
+                self.conn.execute("SELECT 1").fetchone()
+            except (psycopg.OperationalError, psycopg.InterfaceError):
+                self.conn.close()
+                self.conn = self.connect()
+        self.last_check = now
 
     def execute(self, sql, args=()):
         if self.url:
-            if self.conn.closed and not self.in_transaction:
-                self.conn = self.connect()
+            self.ensure_connected()
             sql = sql.replace("?", "%s")
         return self.conn.execute(sql, args)
 
     @contextmanager
     def transaction(self):
-        if self.url and self.conn.closed:
-            self.conn = self.connect()
+        self.ensure_connected()
         self.in_transaction = True
         try:
             if self.url:

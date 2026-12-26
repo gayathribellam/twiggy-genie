@@ -171,9 +171,9 @@ The bundled images are AI-generated examples shared across similar dishes. Lucid
 
 ## Deployment
 
-[Deploy the Render Blueprint](https://dashboard.render.com/blueprint/new?repo=https://github.com/gayathribellam/twiggy-genie) from main. Check that both resources show Free. Supply GEMINI_API_KEY as a secret in Render. The Blueprint connects a private PostgreSQL database to the same web service that serves the UI, API, SSE and MCP. Never add a Render management key to the service. Use one worker.
+[Deploy the Render Blueprint](https://dashboard.render.com/blueprint/new?repo=https://github.com/gayathribellam/twiggy-genie) from main. Choose Free and supply DATABASE_URL (a TLS-enabled direct Neon PostgreSQL connection string) and GEMINI_API_KEY as secrets in Render. The web service serves the UI, API, SSE and MCP. Never add a Render management key to the service. Use one worker.
 
-[Free plan limits](https://render.com/docs/free) include sleep after 15 idle minutes and database expiry after 30 days. Allow about a minute to wake the app before a demo. Ensure the database remains active through judging. Use synthetic profiles only. The evaluation token endpoint is intentionally public. The app caps each of signup, login, evaluation token creation and chat at 120 requests per minute across the Render process. Set provider quotas separately.
+[Free plan limits](https://render.com/docs/free) include sleep after 15 idle minutes and a 30-day lifetime for Render Free Postgres. This deployment uses external Neon Postgres instead. The hosting probe /livez checks only the process so Neon can suspend. Use /healthz to check the database and planner configuration. Check Neon compute and storage usage and Gemini quota separately. Allow about a minute to wake the app before a demo. Ensure the database remains active through judging. Use synthetic profiles only. The evaluation token endpoint is intentionally public. The app caps each of signup, login, evaluation token creation and chat at 120 requests per minute across the Render process. Set provider quotas separately.
 
 Check the public origin after deployment. Replace HOST with the assigned hostname. The last command uses Gemini quota and places simulated orders in fresh test accounts.
 

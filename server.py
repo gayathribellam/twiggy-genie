@@ -150,6 +150,12 @@ async def home():
     return FileResponse(Path(__file__).with_name("index.html"))
 
 
+@app.api_route("/livez", methods=["GET", "HEAD"])
+async def liveness():
+    # Frequent host probes must allow idle serverless Postgres to suspend.
+    return {"status": "ok"}
+
+
 @app.api_route("/healthz", methods=["GET", "HEAD"])
 async def health():
     db.execute("SELECT 1").fetchone()

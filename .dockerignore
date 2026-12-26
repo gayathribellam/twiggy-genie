@@ -9,4 +9,3 @@
 !assets/
 !assets/**
 !storage.py
-!cutover.py

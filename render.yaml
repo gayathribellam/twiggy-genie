@@ -4,17 +4,9 @@ services:
     runtime: docker
     plan: free
     region: singapore
-    healthCheckPath: /healthz
+    healthCheckPath: /livez
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: twiggy-genie-db
-          property: connectionString
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
-
-databases:
-  - name: twiggy-genie-db
-    plan: free
-    region: singapore
-    ipAllowList: []
