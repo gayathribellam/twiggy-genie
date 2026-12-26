@@ -1,0 +1,35 @@
+name: Check Twiggy availability
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '21 3,15 * * *'
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Check public app and Postgres through January 31, 2027
+        shell: bash
+        run: |
+          if [[ $(date -u +%F) > 2027-01-31 ]]; then exit 0; fi
+          python3 - <<'PY'
+          import json, time, urllib.request
+          origin = "https://twiggy-genie-gayathri.onrender.com"
+          for attempt in range(3):
+              try:
+                  with urllib.request.urlopen(origin + "/healthz", timeout=80) as r:
+                      data = json.load(r)
+                  if any(data.get(k) != v for k, v in
+                         {"status":"ok", "storage":"postgres", "planner":"gemini"}.items()):
+                      raise RuntimeError("Unexpected app configuration")
+                  with urllib.request.urlopen(origin + "/", timeout=15) as r:
+                      if b"twiggy" not in r.read().lower():
+                          raise RuntimeError("Missing app page")
+                  print("Ready", data.get("revision"))
+                  break
+              except (ValueError, OSError, RuntimeError):
+                  if attempt == 2:
+                      raise
+                  time.sleep(15)
+          PY
