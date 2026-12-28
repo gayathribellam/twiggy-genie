@@ -2,11 +2,11 @@ FROM python:3.13-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd -m genie && mkdir /state && chown genie /state
-COPY storage.py planner.py catalogue.py server.py index.html ./
+COPY backend ./backend
 COPY data ./data
-COPY assets ./assets
+COPY frontend ./frontend
 USER genie
 ENV GENIE_DB=/state/genie.db
 EXPOSE 8000
-CMD ["sh","-c","exec uvicorn server:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh","-c","exec uvicorn backend.server:app --host 0.0.0.0 --port ${PORT:-8000}"]
 

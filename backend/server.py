@@ -20,9 +20,11 @@ from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 
-import planner
-from catalogue import cart, check, cities, dishes, item, norm, restaurants, safe
-from storage import Database, IntegrityErrors
+from backend import planner
+from backend.catalogue import cart, check, cities, dishes, item, norm, restaurants, safe
+from backend.storage import Database, IntegrityErrors
+
+FRONTEND = Path(__file__).resolve().parents[1] / "frontend"
 
 db = Database()
 host = os.getenv("RENDER_EXTERNAL_HOSTNAME")
@@ -64,7 +66,7 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 
 app.mount(
-    "/assets", StaticFiles(directory=Path(__file__).with_name("assets")), name="assets"
+    "/assets", StaticFiles(directory=FRONTEND / "assets"), name="assets"
 )
 
 
@@ -147,7 +149,7 @@ async def logout():
 
 @app.get("/")
 async def home():
-    return FileResponse(Path(__file__).with_name("index.html"))
+    return FileResponse(FRONTEND / "index.html")
 
 
 @app.api_route("/livez", methods=["GET", "HEAD"])

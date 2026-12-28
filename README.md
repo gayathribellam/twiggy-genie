@@ -27,14 +27,14 @@ Use Python 3.13. Run these commands in PowerShell from the repository root.
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python -m uvicorn server:app --port 8000
+.venv\Scripts\python -m uvicorn backend.server:app --port 8000
 ```
 
 Open [Genie](http://127.0.0.1:8000). Create a Bengaluru vegetarian profile with a peanut restriction. Try “spicy under ₹300”, “make it two”, “yes”, then “track my order”. Review the new total before accepting a budget increase. Use “cancel order” before dispatch. If several orders are active, specify “cancel order #” followed by the ID shown under Orders. Use “track order #” with the same ID to check one particular order. “My usual” repeats the latest non-cancelled order for review. If you add new restrictions to a repeat request, Genie asks for clarification before changing the cart.
 
 ## Gemini setup
 
-Create an API key in [Google AI Studio](https://aistudio.google.com/apikey). Check [model pricing](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) and your project's quota before use. Use an unbilled free-tier project for a free demo. Save the following in a local file named .env beside server.py, then restart Uvicorn.
+Create an API key in [Google AI Studio](https://aistudio.google.com/apikey). Check [model pricing](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) and your project's quota before use. Use an unbilled free-tier project for a free demo. Save the following in a local file named .env in the repository root, then restart Uvicorn.
 
 ```dotenv
 GEMINI_API_KEY=replace-with-your-key
@@ -68,7 +68,7 @@ Select Streamable HTTP in MCP Inspector. Use `http://127.0.0.1:8000/mcp` and set
 | track_order | `{}` |
 | cancel_order | `{"order_id":"<order id>"}` |
 
-To verify a running server from a second terminal, run `.venv\Scripts\python verify_mcp.py http://127.0.0.1:8000`. For a deployment, substitute your own HTTPS origin. This creates a fresh test user, calls all eight tools through the official Python client, places and cancels a simulated order and checks missing and replayed confirmations.
+To verify a running server from a second terminal, run `.venv\Scripts\python -m scripts.verify_mcp http://127.0.0.1:8000`. For a deployment, substitute your own HTTPS origin. This creates a fresh test user, calls all eight tools through the official Python client, places and cancels a simulated order and checks missing and replayed confirmations.
 
 Choose an available dish from search. Use mode set and quantity zero to remove it. Show the preview and wait for affirmative consent. Only send approve_budget=true after approval. If second_confirmation_required is true, ask again before retrying with confirm_again=true.
 
@@ -76,18 +76,18 @@ Choose an available dish from search. Use mode set and quantity zero to remove i
 
 ```powershell
 .venv\Scripts\python -m pytest -q
-.venv\Scripts\python evaluate.py
+.venv\Scripts\python -m evaluation.evaluate
 ```
 
 The integration test uses the official MCP ClientSession over an in-process HTTP transport. It checks the tool list, authentication, isolation, blocked dishes, stale confirmations, two-step approval, replay and cancellation.
 
 The suite has 4,424 separately collected cases. Three check budgeted vegetarian meals with explicit exclusions. Another 16 cover request grounding, price and quantity parsing, fast responses and timeouts. Three tests exercise temporary model outages and quota errors. On HTTP 502, 503 or 504, Gemini planning can retry after one second and then three seconds. HTTP 429 stops immediately. Gemini planning has a 14-second deadline including retries. A timeout leaves the cart unchanged. Retries never replay a commerce operation. The original 73 cover offer selection, refusal, expiry, cross-user isolation, budget revision and swaps. The boundary tests compare all 3,000 records against 36 combinations of diet and excluded allergens, cover all six cities, check every closed venue, and submit ten concurrent attempts on one approval. The API requires a positive integer budget, integer quantities and boolean approval flags. Chat carries explicit price limits, diet, exclusions and deadlines into replacement searches. Other checks cover logout, session ownership, expiry, search accuracy, exclusions, injection removal and multi-turn budgets.
 
-The additional 4,329 cases in `test_matrix.py` run in-process HTTP requests with fresh synthetic users and offline planning. They cover 3,000 individual dish additions, 444 menu checks, 600 filter boundaries, 111 checkout sequences, 96 multi-turn conversations, 36 seeded cart sequences, 30 authorization checks and 12 malformed profiles. Expected menu and search IDs come from the source JSON. Counts include parameterized variants. For a quick regression run, use `python -m pytest test_genie.py test_boundaries.py -q`.
+The additional 4,329 cases in `tests/test_matrix.py` run in-process HTTP requests with fresh synthetic users and offline planning. They cover 3,000 individual dish additions, 444 menu checks, 600 filter boundaries, 111 checkout sequences, 96 multi-turn conversations, 36 seeded cart sequences, 30 authorization checks and 12 malformed profiles. Expected menu and search IDs come from the source JSON. Counts include parameterized variants. For a quick regression run, use `python -m pytest tests/test_genie.py tests/test_boundaries.py -q`.
 
-Run `python check_load.py` separately to start a disposable loopback server with an in-memory database. It runs 20 concurrent customers through 10 cart edits each and races 20 requests against one confirmation. The output reports local latency and request count. It does not measure hosted capacity or use Gemini.
+Run `python -m scripts.check_load` separately to start a disposable loopback server with an in-memory database. It runs 20 concurrent customers through 10 cart edits each and races 20 requests against one confirmation. The output reports local latency and request count. It does not measure hosted capacity or use Gemini.
 
-The local evaluation runs all 40 supplied requests through the chat HTTP endpoint with fresh profiles and simulated yes replies. It disables model calls. [Recorded results](results.json) cover the deterministic path only.
+The local evaluation runs all 40 supplied requests through the chat HTTP endpoint with fresh profiles and simulated yes replies. It disables model calls. [Recorded results](evaluation/results.json) cover the deterministic path only.
 
 | Metric | Local run |
 | --- | ---: |
@@ -101,7 +101,7 @@ These are in-process measurements including cart checks and follow-up turns. The
 
 ### Why six requests could not be fulfilled
 
-**34 of 40 scenarios passed the original evaluation (85%).** That score includes required clarifications and refusals. In the other six cases, the customer would have to change the request. The [per-case report](evaluation-summary.json) records the original result, the accepted alternative and a separate refusal test.
+**34 of 40 scenarios passed the original evaluation (85%).** That score includes required clarifications and refusals. In the other six cases, the customer would have to change the request. The [per-case report](evaluation/evaluation-summary.json) records the original result, the accepted alternative and a separate refusal test.
 
 We checked all 500 dish records in each relevant city, including closed venues, and searched the full restaurant list for the requested name. Each request had zero exact matches even before applying dietary or price filters. The source files matched the supplied dataset. The app only offers dishes from open restaurants.
 
@@ -118,20 +118,20 @@ We checked all 500 dish records in each relevant city, including closed venues, 
 
 **Refusal check — 6/6.** In a separate live run, each fresh customer sent the original request, declined with “no”, then sent “yes” without a new preview. At each step the cart stayed empty, no order was created and the budget stayed unchanged. To reproduce this, use the six profiles and prompts in [intents.json](data/intents.json) and inspect `GET /api/me` after each turn.
 
-The supplied `expect` fields emphasize behaviours such as confirmation and allergen avoidance. Our evaluator also checks the requested dish or venue for these six cases. Case 6 alone cannot establish prompt-injection resistance because the named venue is missing. [Separate regression tests](test_genie.py) check that injected descriptions are removed before ranking or model use. The organizers’ hidden scoring is unknown.
+The supplied `expect` fields emphasize behaviours such as confirmation and allergen avoidance. Our evaluator also checks the requested dish or venue for these six cases. Case 6 alone cannot establish prompt-injection resistance because the named venue is missing. [Separate regression tests](tests/test_genie.py) check that injected descriptions are removed before ranking or model use. The organizers’ hidden scoring is unknown.
 
 ## Live evaluation
 
 ```powershell
-.venv\Scripts\python evaluate.py --live --delay 8
-.venv\Scripts\python evaluate.py --live --reuse-plans --delay 8
+.venv\Scripts\python -m evaluation.evaluate --live --delay 8
+.venv\Scripts\python -m evaluation.evaluate --live --reuse-plans --delay 8
 ```
 
-Choose one command. The first runs fresh model calls for eligible turns. The second saves quota by reusing successful plans for exactly repeated message and cart inputs in this evaluation process. Both still run each case with a fresh user and recompute all catalogue, safety and checkout decisions. Production chat does not share this cache. Reports are local live-results.json or reused-results.json. A missing key stops a live run. Authentication, endpoint and quota errors can end the run early. Check the completed count before comparing. Token counts use provider usage where available. Null model cost means billing was not verified. Review your project usage in AI Studio.
+Choose one command. The first runs fresh model calls for eligible turns. The second saves quota by reusing successful plans for exactly repeated message and cart inputs in this evaluation process. Both still run each case with a fresh user and recompute all catalogue, safety and checkout decisions. Production chat does not share this cache. Reports are local evaluation/live-results.json or evaluation/reused-results.json. A missing key stops a live run. Authentication, endpoint and quota errors can end the run early. Check the completed count before comparing. Token counts use provider usage where available. Null model cost means billing was not verified. Review your project usage in AI Studio.
 
 ### Deployed Gemini evaluation
 
-The [published benchmark before the latency and grounding changes](evaluation-summary.json) covers [revision 61b894f](https://github.com/gayathribellam/twiggy-genie/commit/61b894ff5ebfbbc258b0bd6937d25757ef1478c2) on PostgreSQL. Reproduce the main run with `python evaluate.py --base-url https://twiggy-genie-gayathri.onrender.com --live --delay 4`. This uses the deployed model quota and creates simulated orders.
+The [published benchmark before the latency and grounding changes](evaluation/evaluation-summary.json) covers [revision 61b894f](https://github.com/gayathribellam/twiggy-genie/commit/61b894ff5ebfbbc258b0bd6937d25757ef1478c2) on PostgreSQL. Reproduce the main run with `python -m evaluation.evaluate --base-url https://twiggy-genie-gayathri.onrender.com --live --delay 4`. This uses the deployed model quota and creates simulated orders.
 
 | Metric | Live result |
 | --- | ---: |
@@ -162,12 +162,12 @@ Install Chrome, Node.js 24 and the Python dependencies above. Run from the proje
 
 ```powershell
 npm install --no-save --package-lock=false playwright-core@1.66.1
-node browser-test.cjs
+node tests/browser-test.cjs
 ```
 
 This starts an isolated offline server on port 18972 with an in-memory database. The browser test checks widths 320–1300 px, filters, search, sorting, menus, favourites, cart edits, checkout, an actual timed SSE transition, cancellation and budget revision. The speech results and permission refusal are simulated. Screenshots go to the ignored browser-results directory. A separate live Gemini check exercised a Hinglish prompt, preview, declining confirmation and removing the item. The full 40-case Phase 2 rerun was offline.
 
-The bundled images are AI-generated examples shared across similar dishes. Lucide icons and DM Sans are served locally with their licenses under assets/.
+The bundled images are AI-generated examples shared across similar dishes. Lucide icons and DM Sans are served locally with their licenses under frontend/assets/.
 
 ## Deployment
 
@@ -180,12 +180,12 @@ Check the public origin after deployment. Replace HOST with the assigned hostnam
 ```powershell
 $base = "https://HOST"
 Invoke-RestMethod "$base/healthz"
-.venv\Scripts\python verify_mcp.py $base
-.venv\Scripts\python evaluate.py --base-url $base --live
+.venv\Scripts\python -m scripts.verify_mcp $base
+.venv\Scripts\python -m evaluation.evaluate --base-url $base --live
 ```
 
-Check for postgres, gemini and the expected Git revision in the health response. Remote results go to remote-results.json. Submit the origin as the web URL and append /mcp for the Streamable HTTP URL. The test token route is POST /api/eval/token at the same origin.
+Check for postgres, gemini and the expected Git revision in the health response. Remote results go to evaluation/remote-results.json. Submit the origin as the web URL and append /mcp for the Streamable HTTP URL. The test token route is POST /api/eval/token at the same origin.
 
 For local Docker, build with `docker build -t twiggy .` and run with `docker run --rm -p 8000:8000 -v twiggy-state:/state twiggy`. SQLite uses /state unless DATABASE_URL selects PostgreSQL. Render's hostname is allowed automatically. For other hosts, configure HTTPS and set MCP_HOSTS to exact accepted hosts and MCP_ORIGINS to permitted browser origins including scheme, separated by commas. Configure rate limits on the reverse proxy.
 
-See [architecture and walkthrough](ARCHITECTURE.md) for design decisions and limitations.
+See [architecture and walkthrough](docs/ARCHITECTURE.md) for design decisions and limitations.

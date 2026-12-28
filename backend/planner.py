@@ -12,7 +12,7 @@ import httpx
 from dotenv import load_dotenv
 from pydantic import BaseModel, ConfigDict, Field
 
-load_dotenv(Path(__file__).with_name(".env"), interpolate=False)
+load_dotenv(Path(__file__).resolve().parents[1] / ".env", interpolate=False)
 MODEL = "gemini-3.5-flash-lite"
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 

@@ -12,7 +12,7 @@ import pytest
 
 os.environ["GENIE_DB"] = ":memory:"
 os.environ["GENIE_OFFLINE"] = "1"
-import server
+from backend import server
 
 DATA = Path("data")
 VENUES = {

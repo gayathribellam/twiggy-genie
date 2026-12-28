@@ -13,8 +13,8 @@ os.environ["GENIE_OFFLINE"] = "1"
 
 from fastapi.testclient import TestClient
 
-import server
-from catalogue import dishes, restaurants, safe
+from backend import server
+from backend.catalogue import dishes, restaurants, safe
 
 
 def login(c, **profile):

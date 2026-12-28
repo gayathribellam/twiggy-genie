@@ -92,8 +92,8 @@ async def main():
     os.environ.update(
         GENIE_DB=":memory:", GENIE_OFFLINE="1", RENDER_EXTERNAL_HOSTNAME=""
     )
-    import server
-    from server import app
+    from backend import server
+    from backend.server import app
 
     assert not server.db.url and not server.planner.enabled()
     with socket.socket() as sock:

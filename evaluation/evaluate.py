@@ -1,6 +1,7 @@
 import json
 import os
 import time
+from pathlib import Path
 
 os.environ["GENIE_DB"] = ":memory:"
 import argparse
@@ -34,7 +35,7 @@ if options.base_url:
 if options.reuse_plans and not options.live:
     parser.error("--reuse-plans requires --live")
 os.environ["GENIE_OFFLINE"] = "0" if options.live else "1"
-import planner
+from backend import planner
 
 if options.live and not options.base_url and not planner.enabled():
     raise SystemExit(
@@ -42,7 +43,7 @@ if options.live and not options.base_url and not planner.enabled():
     )
 from fastapi.testclient import TestClient
 
-from server import app
+from backend.server import app
 
 
 def read(name):
@@ -295,7 +296,7 @@ output = (
     if options.live
     else "results.json"
 )
-with open(output, "w") as f:
+with Path(__file__).with_name(output).open("w") as f:
     json.dump(rows, f, indent=2)
 print(
     "Cases:",

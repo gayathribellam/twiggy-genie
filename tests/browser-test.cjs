@@ -6,7 +6,7 @@ const server = spawn(
   process.platform === "win32"
     ? ".venv/Scripts/python.exe"
     : ".venv/bin/python",
-  ["-m", "uvicorn", "server:app", "--port", "18972", "--log-level", "error"],
+  ["-m", "uvicorn", "backend.server:app", "--port", "18972", "--log-level", "error"],
   {
     env: { ...process.env, GENIE_OFFLINE: "1", GENIE_DB: ":memory:" },
     stdio: "inherit",

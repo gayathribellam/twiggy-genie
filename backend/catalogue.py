@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 def load(name):
-    with (Path(__file__).parent / "data" / (name + ".json")).open(encoding="utf8") as f:
+    with (Path(__file__).resolve().parents[1] / "data" / (name + ".json")).open(encoding="utf8") as f:
         return {x["id"]: x for x in json.load(f)}
 
 

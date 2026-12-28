@@ -8,8 +8,8 @@ os.environ["GENIE_OFFLINE"] = "1"
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-from catalogue import dishes, restaurants
-from server import app
+from backend.catalogue import dishes, restaurants
+from backend.server import app
 
 
 def test_server():
@@ -156,7 +156,7 @@ def test_query_uses_dish_name(api):
 
 
 def test_chat_update_and_expiry(api, monkeypatch):
-    import server
+    from backend import server
 
     assert "yes" in chat(api, "spicy under ₹300")
     chat(api, "make it two")
@@ -196,7 +196,7 @@ def test_constraints_across_cart(api):
     "mode", ["valid", "quota", "bad_action", "wrong_tool", "invalid_quantity"]
 )
 def test_gemini_boundary(api, monkeypatch, mode):
-    import planner
+    from backend import planner
 
     monkeypatch.setenv("GENIE_OFFLINE", "0")
     monkeypatch.setenv("GEMINI_API_KEY", "dummy-test-key")
@@ -323,7 +323,7 @@ def test_budget_revision_requires_amount_and_choice(api):
 
 
 def test_offer_isolation_and_expiry(api, monkeypatch):
-    import server
+    from backend import server
 
     initial = as_user(api, city="Mumbai", diet="veg", allergens=["tree_nut"])
     alternatives(api, "a dessert under 150")
@@ -419,7 +419,7 @@ def test_public_catalogue_and_saves(api):
 
 
 def test_stream_lifecycle_and_isolation(api, monkeypatch):
-    import server
+    from backend import server
 
     chat(api, "spicy under ₹300")
     chat(api, "yes")
@@ -481,7 +481,7 @@ def test_quantity_does_not_parse_dish_id_or_remove_wrong_dish(api):
 
 
 def test_stale_plan_does_not_replace_external_edits(api, monkeypatch):
-    import server
+    from backend import server
 
     chat(api, "spicy under 300")
     dish = api.get("/api/me").json()["cart"]["items"][0]
@@ -496,7 +496,7 @@ def test_stale_plan_does_not_replace_external_edits(api, monkeypatch):
 
 
 def test_mild_and_combined_exclusions(api):
-    from server import requested_exclusions
+    from backend.server import requested_exclusions
 
     assert set(requested_exclusions("no milk, peanuts and soya")) == {
         "dairy",
@@ -538,7 +538,7 @@ def test_chat_budget_survives_quantity_edits_and_resets_on_checkout(api):
 
 
 def test_health_and_transaction_rollback(api):
-    import server
+    from backend import server
 
     health = api.get("/healthz").json()
     assert health["status"] == "ok"
@@ -577,7 +577,7 @@ def test_usual_with_new_constraints_requires_clarification(api):
 def test_planner_retry_boundaries(api, monkeypatch, statuses):
     import types
 
-    import planner
+    from backend import planner
 
     monkeypatch.setenv("GENIE_OFFLINE", "0")
     monkeypatch.setenv("GEMINI_API_KEY", "test-only")
@@ -657,7 +657,7 @@ def test_no_unrequested_add(api, message):
     ],
 )
 def test_untrusted_plan_cannot_invent_order(api, monkeypatch, intent):
-    import planner
+    from backend import planner
 
     async def propose(*args):
         return intent
@@ -675,7 +675,7 @@ def test_venue_and_exact_name(api):
 
 
 def test_fast_budget_search(api, monkeypatch):
-    import planner
+    from backend import planner
 
     async def unexpected(*args):
         raise AssertionError("Unexpected model call")
@@ -692,7 +692,7 @@ def test_numeric_portions(api):
 
 
 def test_slow_planner_exits_without_checkout(api, monkeypatch):
-    import planner
+    from backend import planner
 
     monkeypatch.setenv("GENIE_OFFLINE", "0")
     monkeypatch.setenv("GEMINI_API_KEY", "dummy-test-key")
@@ -719,7 +719,7 @@ def test_slow_planner_exits_without_checkout(api, monkeypatch):
 def test_filtered_meal_needs_no_inferred_cuisine(
     api, monkeypatch, request_text, excluded
 ):
-    import planner
+    from backend import planner
 
     async def unexpected(*args):
         raise AssertionError("Unexpected model call")

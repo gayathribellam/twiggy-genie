@@ -28,26 +28,26 @@ At 3,000 static dishes, exact price comparisons and set membership are easy to i
 
 | File | What to follow |
 | --- | --- |
-| index.html | Accessible forms, navigation, catalogue and sliding panel. |
-| assets/app.js | Catalogue ranking, chat events, voice input and output, cart operations and delivery SSE. |
-| assets/style.css | Responsive layouts, cards and photo crops. |
-| browser-test.cjs | Headless Chrome integration test with a disposable server. |
-| server.py | Follow chat → respond → call_tool → preview_order → place_order. Compare with /mcp and the HTTP tools route. |
-| planner.py | Sends one structured planning request to Gemini, validates the response and reports model usage or errors. |
-| catalogue.py | Inspect safe, item, eta and cart. These enforce profile eligibility and compute totals using catalogue prices. |
+| frontend/index.html | Accessible forms, navigation, catalogue and sliding panel. |
+| frontend/assets/app.js | Catalogue ranking, chat events, voice input and output, cart operations and delivery SSE. |
+| frontend/assets/style.css | Responsive layouts, cards and photo crops. |
+| tests/browser-test.cjs | Headless Chrome integration test with a disposable server. |
+| backend/server.py | Follow chat → respond → call_tool → preview_order → place_order. Compare with /mcp and the HTTP tools route. |
+| backend/planner.py | Sends one structured planning request to Gemini, validates the response and reports model usage or errors. |
+| backend/catalogue.py | Inspect safe, item, eta and cart. These enforce profile eligibility and compute totals using catalogue prices. |
 | data/restaurants.json | Restaurant IDs, opening flags, positions and untrusted descriptions. |
 | data/dishes.json | Dish IDs, restaurant links, preparation times, prices, diets and allergens. |
 | data/intents.json | Scenario profiles, utterances and expected outcomes. Used only for evaluation. |
-| verify_mcp.py | Exercises the eight tools over a real HTTP connection to a running Twiggy instance. |
-| test_genie.py | Integration and regression checks with a temporary in-memory database. |
-| evaluate.py | Drives the chat API and checks observed outcomes against source records. |
-| evaluation-summary.json | Sanitized per-case live evaluation, excluding chat text. |
-| results.json | Generated per-case results, including replies, timings and tool counts. |
+| scripts/verify_mcp.py | Exercises the eight tools over a real HTTP connection to a running Twiggy instance. |
+| tests/test_genie.py | Integration and regression checks with a temporary in-memory database. |
+| evaluation/evaluate.py | Drives the chat API and checks observed outcomes against source records. |
+| evaluation/evaluation-summary.json | Sanitized per-case live evaluation, excluding chat text. |
+| evaluation/results.json | Generated per-case results, including replies, timings and tool counts. |
 | requirements.txt | Pinned Python dependencies. |
 | Dockerfile | Builds a single-worker image and puts mutable state under /state. |
 | .dockerignore | Limits which files enter the image build context. |
 | .gitignore | Keeps local database files, environment files and virtual environments out of version control. |
-| storage.py | Selects SQLite or PostgreSQL. A SQLite write lock or PostgreSQL row lock protects cart and confirmation updates. |
+| backend/storage.py | Selects SQLite or PostgreSQL. A SQLite write lock or PostgreSQL row lock protects cart and confirmation updates. |
 | render.yaml | Defines a free Docker web service, external Postgres secret and lightweight liveness check. |
 | README.md | Setup, test token, MCP tool examples, metrics and deployment. |
 | ARCHITECTURE.md | This design rationale and walkthrough. |
